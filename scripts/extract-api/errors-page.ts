@@ -18,11 +18,11 @@ Every fallible operation in the crate returns \`Result<T, poli_page::Error>\`. S
 
 ## Authentication
 
-<ErrorTable errors={[{"code":"MISSING_API_KEY","when":"No API key in the request."},{"code":"INVALID_API_KEY","when":"The API key is malformed or revoked."}]} />
+<ErrorTable errors={[{"code":"MISSING_API_KEY","when":"No API key in the request."},{"code":"INVALID_API_KEY","when":"The API key is malformed, revoked, or its environment or service account was deleted or disabled."},{"code":"API_KEY_EXPIRED","when":"The API key's expiry has passed. Create a new key in the dashboard and update POLI_PAGE_API_KEY."}]} />
 
 ## Access, billing and lifecycle
 
-<ErrorTable errors={[{"code":"FORBIDDEN","when":"The key does not have access to the requested resource."},{"code":"ENVIRONMENT_PROTECTED","when":"The key's environment is protected against this operation."},{"code":"THUMBNAILS_NOT_AVAILABLE","when":"The organization's plan does not include thumbnails."},{"code":"ORGANIZATION_PAYMENT_GRACE","when":"The organization is in its payment grace period."},{"code":"ORGANIZATION_CANCELLED","when":"The organization has been cancelled."},{"code":"ORGANIZATION_PURGED","when":"The organization has been purged."}]} />
+<ErrorTable errors={[{"code":"FORBIDDEN","when":"The key does not have access to the requested resource."},{"code":"PROJECT_OUT_OF_SCOPE","when":"The key is restricted to other projects than the one rendered. Use a key that includes the project."},{"code":"ENVIRONMENT_PROTECTED","when":"The key's environment is protected against this operation."},{"code":"THUMBNAILS_NOT_AVAILABLE","when":"The organization's plan does not include thumbnails."},{"code":"ORGANIZATION_PAYMENT_GRACE","when":"The organization is in its payment grace period."},{"code":"ORGANIZATION_CANCELLED","when":"The organization has been cancelled."},{"code":"ORGANIZATION_PURGED","when":"The organization has been purged."}]} />
 
 ## Not found
 
