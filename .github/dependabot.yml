@@ -12,6 +12,11 @@ updates:
         update-types: ["minor", "patch"]
         patterns: ["*"]
     open-pull-requests-limit: 5
+    # Dependabot proposes a release only once it is 3 days old: a hijacked
+    # package is usually caught and pulled within that window. Security
+    # updates are exempt and still arrive at once.
+    cooldown:
+      default-days: 3
 
   - package-ecosystem: github-actions
     directory: "/"
