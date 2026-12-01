@@ -20,7 +20,7 @@ Official Rust SDK for [Poli Page](https://poli.page) — render polished PDFs fr
 
 ```toml
 [dependencies]
-poli-page  = "0.15"
+poli-page  = "0.17"
 serde_json = "1"
 tokio      = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
@@ -28,11 +28,11 @@ tokio      = { version = "1", features = ["macros", "rt-multi-thread"] }
 Or via `cargo add`:
 
 ```bash
-cargo add poli-page@0.15 serde_json
+cargo add poli-page@0.17 serde_json
 cargo add tokio --features macros,rt-multi-thread
 ```
 
-`poli-page@0.15` and a `"0.15"` requirement never pick a prerelease. No
+`poli-page@0.17` and a `"0.17"` requirement never pick a prerelease. No
 prerelease has been published yet. Once one is on crates.io (a version such
 as `X.Y.Z-rc.1`, see [CONTRIBUTING.md](CONTRIBUTING.md#stable-vs-prerelease)),
 pin it exactly: `cargo add poli-page@X.Y.Z-rc.1`.
@@ -151,7 +151,7 @@ For sync callers (short scripts, CLI tools, callers from a non-async host), opt 
 
 ```toml
 [dependencies]
-poli-page = { version = "0.15", features = ["blocking"] }
+poli-page = { version = "0.17", features = ["blocking"] }
 ```
 
 ```rust,no_run
@@ -295,6 +295,8 @@ match client.render.pdf(input).await {
 Every API-error variant exposes `status()` (HTTP status), `code()` (the wire error code) and `request_id()` (the `X-Request-Id` header — invaluable for support). `message()` is the bare explanation: for SDK-side errors the exact text every Poli Page SDK uses (`apiKey is required`, `Network request failed`, `Request timed out after <ms>ms`, `Failed to download PDF: HTTP <status>`, `Failed to download PDF: timeout`, `Invalid response: HTTP <status> body is not JSON`, `Failed to write PDF: <path>: <reason>`, …), which is also their `Display`. `to_payload()` returns all four, with the bare message, as one `ErrorPayload` with exactly the keys `code`, `message`, `status` and `requestId` (`status` and `requestId` are `null` when unknown; `status` is 503 for `network_error`, 504 for `timeout` and 502 for `invalid_response`).
 
 Two SDK codes come from outside the API: `invalid_response` is a 2xx answer whose body is not JSON where the method expects JSON (something between you and the API answered, such as a proxy or a captive portal); it keeps the real 2xx in `status()` and the `request_id()`. `io_error` is a file `render_to_file` could not write. Neither is retried. The predicates read the status: `is_auth_error()` is 401 or 403, `is_rate_limit_error()` 429, `is_validation_error()` 400.
+
+Two authentication codes tell you what to do next, and neither is retried. `API_KEY_EXPIRED` (401, `Error::Auth`): the key's expiry has passed, so create a new key in the dashboard and update `POLI_PAGE_API_KEY`. `PROJECT_OUT_OF_SCOPE` (403, `Error::PermissionDenied`): the key is restricted to other projects than the one rendered, so use a key that includes the project (not to be confused with the playground's `400 PROJECT_NOT_ALLOWED`). `INVALID_API_KEY` also covers a revoked key, a deleted environment, and a disabled or deleted service account. A document outside a restricted key's projects answers `404 DOCUMENT_NOT_FOUND`.
 
 For not-found, lifecycle and billing failures, match the wire code directly:
 

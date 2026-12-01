@@ -589,8 +589,13 @@ pub mod error_codes {
     pub const MISSING_API_KEY: &str = "MISSING_API_KEY";
     /// The supplied API key is malformed or doesn't match any tenant.
     pub const INVALID_API_KEY: &str = "INVALID_API_KEY";
+    /// The API key's expiry has passed (401). Not retried.
+    pub const API_KEY_EXPIRED: &str = "API_KEY_EXPIRED";
     /// The credentials are valid but lack permission for the action.
     pub const FORBIDDEN: &str = "FORBIDDEN";
+    /// The key is restricted to other projects than the one rendered (403).
+    /// Not retried. Distinct from the playground's `400 PROJECT_NOT_ALLOWED`.
+    pub const PROJECT_OUT_OF_SCOPE: &str = "PROJECT_OUT_OF_SCOPE";
     /// The tenant's organization was cancelled.
     pub const ORGANIZATION_CANCELLED: &str = "ORGANIZATION_CANCELLED";
     /// The tenant's organization data was purged.
@@ -889,6 +894,36 @@ mod tests {
     }
 
     #[test]
+    fn api_key_expired_is_a_401_auth_error_and_not_retried() {
+        let e = Error::Auth {
+            status: 401,
+            code: error_codes::API_KEY_EXPIRED.into(),
+            message: "x".into(),
+            request_id: None,
+            source: None,
+        };
+        assert_eq!(e.status(), Some(401));
+        assert_eq!(e.code(), "API_KEY_EXPIRED");
+        assert!(e.is_auth_error());
+        assert!(!e.is_retryable());
+    }
+
+    #[test]
+    fn project_out_of_scope_is_a_403_permission_error_and_not_retried() {
+        let e = Error::PermissionDenied {
+            status: 403,
+            code: error_codes::PROJECT_OUT_OF_SCOPE.into(),
+            message: "x".into(),
+            request_id: None,
+            source: None,
+        };
+        assert_eq!(e.status(), Some(403));
+        assert_eq!(e.code(), "PROJECT_OUT_OF_SCOPE");
+        assert!(e.is_auth_error());
+        assert!(!e.is_retryable());
+    }
+
+    #[test]
     fn is_retryable_says_yes_for_network_and_timeout() {
         assert!(conn().is_retryable());
         assert!(timeout().is_retryable());
@@ -1036,8 +1071,9 @@ mod tests {
 
     // --- error_codes ---
 
-    /// The 32 API codes of the environments contract, and nothing else.
-    const CONTRACT_API_CODES: [&str; 32] = [
+    /// The 34 API codes of the environments contract, and nothing else.
+    const CONTRACT_API_CODES: [&str; 34] = [
+        "API_KEY_EXPIRED",
         "DOCUMENT_GONE",
         "DOCUMENT_NOT_FOUND",
         "DOCUMENT_TOO_LARGE",
@@ -1058,6 +1094,7 @@ mod tests {
         "OVERAGE_CAP_EXCEEDED",
         "PROJECT_NOT_FOUND",
         "PROJECT_NOT_IN_ENVIRONMENT",
+        "PROJECT_OUT_OF_SCOPE",
         "PROJECT_REQUIRED_FOR_DOCUMENT",
         "PUBLISH_IN_PROGRESS",
         "QUOTA_EXCEEDED",

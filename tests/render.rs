@@ -343,6 +343,84 @@ async fn render_does_not_retry_401_auth_error() {
 }
 
 #[tokio::test]
+async fn render_does_not_retry_401_api_key_expired() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/render"))
+        .respond_with(
+            ResponseTemplate::new(401)
+                .set_body_json(json!({ "code": "API_KEY_EXPIRED", "message": "nope" })),
+        )
+        .mount(&server)
+        .await;
+
+    let client = PoliPage::builder()
+        .api_key("pp_sandbox_x")
+        .base_url(server.uri())
+        .max_retries(3) // would retry if 401 were retryable
+        .retry_delay(Duration::from_millis(1))
+        .timeout(Duration::from_secs(2))
+        .build()
+        .expect("builder");
+
+    let err = client
+        .render
+        .document(RenderInput {
+            project: "p".into(),
+            template: "t".into(),
+            data: json!({}),
+            ..Default::default()
+        })
+        .await
+        .expect_err("auth error");
+    assert!(matches!(err, poli_page::Error::Auth { .. }));
+    assert_eq!(err.status(), Some(401));
+    assert_eq!(err.code(), "API_KEY_EXPIRED");
+    assert!(err.is_auth_error());
+    // Exactly one request - 401 is not retryable.
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn render_does_not_retry_403_project_out_of_scope() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/render"))
+        .respond_with(
+            ResponseTemplate::new(403)
+                .set_body_json(json!({ "code": "PROJECT_OUT_OF_SCOPE", "message": "nope" })),
+        )
+        .mount(&server)
+        .await;
+
+    let client = PoliPage::builder()
+        .api_key("pp_sandbox_x")
+        .base_url(server.uri())
+        .max_retries(3) // would retry if 403 were retryable
+        .retry_delay(Duration::from_millis(1))
+        .timeout(Duration::from_secs(2))
+        .build()
+        .expect("builder");
+
+    let err = client
+        .render
+        .document(RenderInput {
+            project: "p".into(),
+            template: "t".into(),
+            data: json!({}),
+            ..Default::default()
+        })
+        .await
+        .expect_err("auth error");
+    assert!(matches!(err, poli_page::Error::PermissionDenied { .. }));
+    assert_eq!(err.status(), Some(403));
+    assert_eq!(err.code(), "PROJECT_OUT_OF_SCOPE");
+    assert!(err.is_auth_error());
+    // Exactly one request - 403 is not retryable.
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn render_honors_retry_after_header_on_429() {
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::Arc;

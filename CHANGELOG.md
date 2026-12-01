@@ -8,6 +8,26 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-01
+
+Conformance with the Poli Page API contract v0.17.0
+([poli-page/api-contract](https://github.com/poli-page/api-contract)). The
+crate goes from 0.15 to 0.17, sharing its major.minor with the API (see
+[RELEASING.md](RELEASING.md#versions)). No breaking change: upgrading needs
+only the requirement `poli-page = "0.17"`.
+
+### Added
+
+- `error_codes::API_KEY_EXPIRED` (401, `Error::Auth`) and `error_codes::PROJECT_OUT_OF_SCOPE` (403, `Error::PermissionDenied`), the two codes API v0.17.0 adds for expired and project-restricted keys. Neither is retried.
+
+### Changed
+
+- The API contract is pinned to v0.17.0 in the CI, integration and release workflows.
+
+### Security
+
+- `Cargo.lock` moves `url` to 2.5.9 (and `form_urlencoded` to 1.2.3), which fixes RUSTSEC-2026-0592 (stack overflow in `Url::origin()` on nested `blob:` URLs).
+
 ## [0.15.0] - 2026-11-17
 
 Conformance with the Poli Page API contract v0.15.0
