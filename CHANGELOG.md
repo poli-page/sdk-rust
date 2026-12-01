@@ -16,6 +16,10 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 
 - The API contract is pinned to v0.17.0 in the CI, integration and release workflows.
 
+### Security
+
+- `Cargo.lock` moves `url` to 2.5.9 (and `form_urlencoded` to 1.2.3), which fixes RUSTSEC-2026-0592 (stack overflow in `Url::origin()` on nested `blob:` URLs).
+
 ## [0.15.0] - 2026-11-17
 
 Conformance with the Poli Page API contract v0.15.0
