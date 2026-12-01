@@ -296,6 +296,8 @@ Every API-error variant exposes `status()` (HTTP status), `code()` (the wire err
 
 Two SDK codes come from outside the API: `invalid_response` is a 2xx answer whose body is not JSON where the method expects JSON (something between you and the API answered, such as a proxy or a captive portal); it keeps the real 2xx in `status()` and the `request_id()`. `io_error` is a file `render_to_file` could not write. Neither is retried. The predicates read the status: `is_auth_error()` is 401 or 403, `is_rate_limit_error()` 429, `is_validation_error()` 400.
 
+Two authentication codes tell you what to do next, and neither is retried. `API_KEY_EXPIRED` (401, `Error::Auth`): the key's expiry has passed, so create a new key in the dashboard and update `POLI_PAGE_API_KEY`. `PROJECT_OUT_OF_SCOPE` (403, `Error::PermissionDenied`): the key is restricted to other projects than the one rendered, so use a key that includes the project (not to be confused with the playground's `400 PROJECT_NOT_ALLOWED`). `INVALID_API_KEY` also covers a revoked key, a deleted environment, and a disabled or deleted service account. A document outside a restricted key's projects answers `404 DOCUMENT_NOT_FOUND`.
+
 For not-found, lifecycle and billing failures, match the wire code directly:
 
 ```rust,no_run

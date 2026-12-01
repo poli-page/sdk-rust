@@ -66,8 +66,10 @@ Returned by the Poli Page API and forwarded verbatim on `Error::BadRequest`, `Er
 
 <ErrorTable errors={[
   { code: 'MISSING_API_KEY', when: 'No API key was provided in the request (401).', recovery: 'Check the builder was called with `api_key`.' },
-  { code: 'INVALID_API_KEY', when: 'The API key is malformed or revoked (401).', recovery: 'Rotate the key in the dashboard.' },
+  { code: 'INVALID_API_KEY', when: 'The API key is malformed, revoked, or its environment or service account was deleted or disabled (401).', recovery: 'Rotate the key in the dashboard.' },
+  { code: 'API_KEY_EXPIRED', when: 'The API key\'s expiry has passed (401). Not retried.', recovery: 'Create a new key in the dashboard and update `POLI_PAGE_API_KEY`.' },
   { code: 'FORBIDDEN', when: 'The key does not have access to the requested resource (403).', recovery: 'Use a key of the right organization and environment.' },
+  { code: 'PROJECT_OUT_OF_SCOPE', when: 'The key is restricted to other projects than the one rendered (403). Not retried.', recovery: 'Use a key that includes the project.' },
   { code: 'ENVIRONMENT_PROTECTED', when: 'The key`s environment is protected against this operation (403).', recovery: 'Use a key of another environment, or change the protection in the dashboard.' },
   { code: 'THUMBNAILS_NOT_AVAILABLE', when: 'The organization`s plan does not include thumbnails (403).', recovery: 'Upgrade the plan, or skip thumbnails.' },
   { code: 'ORGANIZATION_PAYMENT_GRACE', when: 'The organization is in its payment grace period (403).', recovery: 'Update the payment method in the dashboard.' },
