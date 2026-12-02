@@ -16,7 +16,10 @@ env:
 jobs:
   test:
     name: test / ${{ matrix.os }} / ${{ matrix.rust }}
-    runs-on: ${{ matrix.os }}
+    # Runner: CI_RUNNER (an org Actions variable, scoped to the repositories that use it) names
+    # the org's self-hosted runner label; unset for this repository, GitHub-hosted. Fork and
+    # Dependabot PRs always run on GitHub-hosted runners.
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && github.event.pull_request.head.repo.fork != true && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && vars.CI_RUNNER || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -65,7 +68,10 @@ jobs:
 
   msrv:
     name: msrv / 1.93
-    runs-on: ubuntu-latest
+    # Runner: CI_RUNNER (an org Actions variable, scoped to the repositories that use it) names
+    # the org's self-hosted runner label; unset for this repository, GitHub-hosted. Fork and
+    # Dependabot PRs always run on GitHub-hosted runners.
+    runs-on: ${{ github.event.pull_request.head.repo.fork != true && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable @ 2026-05
@@ -79,7 +85,10 @@ jobs:
 
   coverage:
     name: coverage
-    runs-on: ubuntu-latest
+    # Runner: CI_RUNNER (an org Actions variable, scoped to the repositories that use it) names
+    # the org's self-hosted runner label; unset for this repository, GitHub-hosted. Fork and
+    # Dependabot PRs always run on GitHub-hosted runners.
+    runs-on: ${{ github.event.pull_request.head.repo.fork != true && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && vars.CI_RUNNER || 'ubuntu-latest' }}
     # Required by codecov-action's tokenless (OIDC) upload on public repos —
     # avoids needing a CODECOV_TOKEN secret. Mirrors the sdk-node / sdk-ruby setup.
     permissions:
@@ -113,7 +122,10 @@ jobs:
 
   deny:
     name: cargo deny
-    runs-on: ubuntu-latest
+    # Runner: CI_RUNNER (an org Actions variable, scoped to the repositories that use it) names
+    # the org's self-hosted runner label; unset for this repository, GitHub-hosted. Fork and
+    # Dependabot PRs always run on GitHub-hosted runners.
+    runs-on: ${{ github.event.pull_request.head.repo.fork != true && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
@@ -127,7 +139,10 @@ jobs:
 
   audit:
     name: cargo audit
-    runs-on: ubuntu-latest
+    # Runner: CI_RUNNER (an org Actions variable, scoped to the repositories that use it) names
+    # the org's self-hosted runner label; unset for this repository, GitHub-hosted. Fork and
+    # Dependabot PRs always run on GitHub-hosted runners.
+    runs-on: ${{ github.event.pull_request.head.repo.fork != true && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
@@ -136,7 +151,10 @@ jobs:
 
   consumer-smoke:
     name: consumer-crate smoke
-    runs-on: ubuntu-latest
+    # Runner: CI_RUNNER (an org Actions variable, scoped to the repositories that use it) names
+    # the org's self-hosted runner label; unset for this repository, GitHub-hosted. Fork and
+    # Dependabot PRs always run on GitHub-hosted runners.
+    runs-on: ${{ github.event.pull_request.head.repo.fork != true && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable @ 2026-05
