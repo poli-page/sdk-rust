@@ -70,6 +70,8 @@ Returned by the Poli Page API and forwarded verbatim on `Error::BadRequest`, `Er
   { code: 'API_KEY_EXPIRED', when: 'The API key\'s expiry has passed (401). Not retried.', recovery: 'Create a new key in the dashboard and update `POLI_PAGE_API_KEY`.' },
   { code: 'FORBIDDEN', when: 'The key does not have access to the requested resource (403).', recovery: 'Use a key of the right organization and environment.' },
   { code: 'PROJECT_OUT_OF_SCOPE', when: 'The key is restricted to other projects than the one rendered (403). Not retried.', recovery: 'Use a key that includes the project.' },
+  { code: 'PROJECT_ROLE_REQUIRED', when: 'Your role on this restricted project is too low for the call (403). The body names `requiredRole`. Not retried.', recovery: 'Ask a maintainer of the project, or an owner or admin, for the role.' },
+  { code: 'PROJECT_ACCESS_REQUIRES_PRO', when: 'Project-level access needs the Pro plan or above (403). Not retried.', recovery: 'Upgrade to the Pro plan or above.' },
   { code: 'ENVIRONMENT_PROTECTED', when: 'The key`s environment is protected against this operation (403).', recovery: 'Use a key of another environment, or change the protection in the dashboard.' },
   { code: 'THUMBNAILS_NOT_AVAILABLE', when: 'The organization`s plan does not include thumbnails (403).', recovery: 'Upgrade the plan, or skip thumbnails.' },
   { code: 'ORGANIZATION_PAYMENT_GRACE', when: 'The organization is in its payment grace period (403).', recovery: 'Update the payment method in the dashboard.' },
