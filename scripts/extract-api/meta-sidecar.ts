@@ -43,6 +43,8 @@ export function buildMetaSidecar(packageVersion: string): MetaSidecar {
       { code: 'API_KEY_EXPIRED' },
       { code: 'FORBIDDEN' },
       { code: 'PROJECT_OUT_OF_SCOPE' },
+      { code: 'PROJECT_ROLE_REQUIRED' },
+      { code: 'PROJECT_ACCESS_REQUIRES_PRO' },
       { code: 'ENVIRONMENT_PROTECTED' },
       { code: 'THUMBNAILS_NOT_AVAILABLE' },
       { code: 'ORGANIZATION_PAYMENT_GRACE' },

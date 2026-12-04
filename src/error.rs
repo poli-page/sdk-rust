@@ -596,6 +596,11 @@ pub mod error_codes {
     /// The key is restricted to other projects than the one rendered (403).
     /// Not retried. Distinct from the playground's `400 PROJECT_NOT_ALLOWED`.
     pub const PROJECT_OUT_OF_SCOPE: &str = "PROJECT_OUT_OF_SCOPE";
+    /// The caller's role on a restricted project is below what the call
+    /// needs (403); the response body names `requiredRole`. Not retried.
+    pub const PROJECT_ROLE_REQUIRED: &str = "PROJECT_ROLE_REQUIRED";
+    /// Project-level access needs the Pro plan or above (403). Not retried.
+    pub const PROJECT_ACCESS_REQUIRES_PRO: &str = "PROJECT_ACCESS_REQUIRES_PRO";
     /// The tenant's organization was cancelled.
     pub const ORGANIZATION_CANCELLED: &str = "ORGANIZATION_CANCELLED";
     /// The tenant's organization data was purged.
@@ -924,6 +929,36 @@ mod tests {
     }
 
     #[test]
+    fn project_role_required_is_a_403_permission_error_and_not_retried() {
+        let e = Error::PermissionDenied {
+            status: 403,
+            code: error_codes::PROJECT_ROLE_REQUIRED.into(),
+            message: "x".into(),
+            request_id: None,
+            source: None,
+        };
+        assert_eq!(e.status(), Some(403));
+        assert_eq!(e.code(), "PROJECT_ROLE_REQUIRED");
+        assert!(e.is_auth_error());
+        assert!(!e.is_retryable());
+    }
+
+    #[test]
+    fn project_access_requires_pro_is_a_403_permission_error_and_not_retried() {
+        let e = Error::PermissionDenied {
+            status: 403,
+            code: error_codes::PROJECT_ACCESS_REQUIRES_PRO.into(),
+            message: "x".into(),
+            request_id: None,
+            source: None,
+        };
+        assert_eq!(e.status(), Some(403));
+        assert_eq!(e.code(), "PROJECT_ACCESS_REQUIRES_PRO");
+        assert!(e.is_auth_error());
+        assert!(!e.is_retryable());
+    }
+
+    #[test]
     fn is_retryable_says_yes_for_network_and_timeout() {
         assert!(conn().is_retryable());
         assert!(timeout().is_retryable());
@@ -1071,8 +1106,8 @@ mod tests {
 
     // --- error_codes ---
 
-    /// The 34 API codes of the environments contract, and nothing else.
-    const CONTRACT_API_CODES: [&str; 34] = [
+    /// The 36 API codes of the contract, and nothing else.
+    const CONTRACT_API_CODES: [&str; 36] = [
         "API_KEY_EXPIRED",
         "DOCUMENT_GONE",
         "DOCUMENT_NOT_FOUND",
@@ -1092,10 +1127,12 @@ mod tests {
         "ORGANIZATION_PAYMENT_GRACE",
         "ORGANIZATION_PURGED",
         "OVERAGE_CAP_EXCEEDED",
+        "PROJECT_ACCESS_REQUIRES_PRO",
         "PROJECT_NOT_FOUND",
         "PROJECT_NOT_IN_ENVIRONMENT",
         "PROJECT_OUT_OF_SCOPE",
         "PROJECT_REQUIRED_FOR_DOCUMENT",
+        "PROJECT_ROLE_REQUIRED",
         "PUBLISH_IN_PROGRESS",
         "QUOTA_EXCEEDED",
         "RATE_LIMIT_EXCEEDED",
