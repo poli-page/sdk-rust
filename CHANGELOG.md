@@ -8,6 +8,8 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-04
+
 ### Added
 
 - `error_codes::PROJECT_ROLE_REQUIRED` (403, `Error::PermissionDenied`: your role on this restricted project is too low, the body names `requiredRole`) and `error_codes::PROJECT_ACCESS_REQUIRES_PRO` (403, `Error::PermissionDenied`: project-level access needs the Pro plan or above). Neither is retried.
