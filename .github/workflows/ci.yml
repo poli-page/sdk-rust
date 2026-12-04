@@ -43,7 +43,7 @@ jobs:
       # Dependabot proposes each new version.
       - name: API contract
         id: contract
-        uses: poli-page/api-contract@660140865959faabd9bff1c2cef46b78b471f828 # v0.17.0
+        uses: poli-page/api-contract@b0dd5e0fed65bdf7b8fc69a77bb8ed3e471897d4 # v0.18.0
       - name: API contract file present
         shell: bash
         env:
@@ -98,7 +98,7 @@ jobs:
       # The coverage run executes the tests too, tests/contract.rs included.
       - name: API contract
         id: contract
-        uses: poli-page/api-contract@660140865959faabd9bff1c2cef46b78b471f828 # v0.17.0
+        uses: poli-page/api-contract@b0dd5e0fed65bdf7b8fc69a77bb8ed3e471897d4 # v0.18.0
       - name: generate lcov coverage
         env:
           CI: "true"
