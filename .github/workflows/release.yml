@@ -90,7 +90,7 @@ jobs:
       # the version ci.yml pins.
       - name: API contract
         id: contract
-        uses: poli-page/api-contract@46f756fbed20bffb101f126a1b8eb358c94cab6c # v0.19.0-dev.2
+        uses: poli-page/api-contract@46f756fbed20bffb101f126a1b8eb358c94cab6c # v0.19.0
       - run: cargo test --all-features --locked
         env:
           CI: "true"
