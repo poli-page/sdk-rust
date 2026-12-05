@@ -8,6 +8,20 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 
 ## [Unreleased]
 
+### Added
+
+- `DocumentDescriptor::sha256` (`Option<String>`): the SHA-256 of the stored PDF. `None` from an API older than 0.19, or when no hash was recorded.
+- `client.documents.proof(id)` (GET `/v1/documents/:id/proof`) returns `DocumentProofResult { proof, jws }`: the recorded hashes and the same payload signed by Poli Page. The SDK does not verify the signature. New types `DocumentProofResult`, `DocumentProof`, `DocumentProofDocument` and `DocumentProofHashes`; `state`, `type` and `version` are not validated, so a value the API adds comes back unchanged.
+- `client.documents.verify(sha256)` (POST `/v1/integrity/verify`) returns `VerifyResult { matches }`, the documents whose PDF has this hash. `client.documents.verify_bytes(&bytes)` and `client.documents.verify_file(path)` hash locally with SHA-256, then call `verify`; the PDF is never uploaded, and `verify_file` reads a regular file in chunks. New types `VerifyResult` and `IntegrityMatch`. The blocking client has the same four methods.
+- `Error::Read` (`io_error`, `Failed to read file: <path>: <reason>`): `verify_file` could not read the path, which is missing, not a regular file (a directory, a FIFO, a device) or unreadable. No status, never retried, no request sent.
+- `error_codes::PROOF_NOT_AVAILABLE` (404, `Error::NotFound`: no hash was recorded for the document) and `error_codes::PROOF_SIGNING_UNAVAILABLE` (503, retried like any 5xx).
+- `sha2` is now a normal dependency, for the local hash.
+
+### Changed
+
+- CI, the integration tests and the Release workflow run the API contract
+  v0.19.0-dev.2.
+
 ## [0.18.0] - 2026-12-04
 
 ### Added

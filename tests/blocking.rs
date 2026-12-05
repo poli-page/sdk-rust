@@ -16,6 +16,9 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const PDF_STUB: &[u8] = b"%PDF-1.4 blocking-stub";
 
+/// SHA-256 of the three ASCII bytes `abc`.
+const ABC_SHA256: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
 fn descriptor_wire(presigned_url: &str) -> serde_json::Value {
     json!({
         "documentId": "doc_blk",
@@ -86,6 +89,51 @@ fn mock_server() -> (MockServer, tokio::runtime::Runtime) {
         Mock::given(method("DELETE"))
             .and(path("/v1/documents/doc_blk"))
             .respond_with(ResponseTemplate::new(204))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/v1/documents/doc_blk/proof"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "jws": "eyJhbGciOiJFUzI1NiJ9.e30.c2ln",
+                "proof": {
+                    "iss": "https://api.poli.page",
+                    "iat": 1_796_380_000,
+                    "type": "poli-page.document-proof",
+                    "version": 1,
+                    "document": {
+                        "id": "doc_blk",
+                        "organizationId": "org_x",
+                        "projectId": null,
+                        "projectSlug": null,
+                        "templateSlug": null,
+                        "environment": "live",
+                        "createdAt": "2026-05-24T00:00:00Z",
+                        "pageCount": 1,
+                        "sizeBytes": PDF_STUB.len() as i64,
+                        "format": "A4",
+                        "state": "available"
+                    },
+                    "hashes": { "pdfSha256": ABC_SHA256, "dataSha256": null, "bundleHash": null },
+                    "engineVersion": null
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/v1/integrity/verify"))
+            .and(wiremock::matchers::body_json(
+                json!({ "sha256": ABC_SHA256 }),
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "matches": [{
+                    "documentId": "doc_blk",
+                    "projectSlug": null,
+                    "templateSlug": null,
+                    "environment": "live",
+                    "createdAt": "2026-05-24T00:00:00Z",
+                    "state": "available"
+                }]
+            })))
             .mount(&server)
             .await;
         Mock::given(method("GET"))
@@ -177,6 +225,58 @@ fn blocking_documents_round_trip_get_thumbnails_preview_delete() {
     assert_eq!(preview.page_count, 1);
 
     client.documents.delete("doc_blk").expect("delete");
+}
+
+#[test]
+fn blocking_documents_proof_and_verify() {
+    let (server, _rt) = mock_server();
+    let client = client(server.uri());
+
+    let result = client.documents.proof("doc_blk").expect("proof");
+    assert_eq!(result.proof.document.id, "doc_blk");
+    assert_eq!(result.proof.hashes.pdf_sha256, ABC_SHA256);
+    assert!(result.proof.engine_version.is_none());
+    assert_eq!(result.jws.split('.').count(), 3);
+
+    let found = client.documents.verify(ABC_SHA256).expect("verify");
+    assert_eq!(found.matches.len(), 1);
+    assert_eq!(found.matches[0].document_id, "doc_blk");
+}
+
+#[test]
+fn blocking_verify_bytes_hashes_locally_then_verifies() {
+    let (server, _rt) = mock_server();
+    let client = client(server.uri());
+    let found = client.documents.verify_bytes(b"abc").expect("verify_bytes");
+    assert_eq!(found.matches[0].document_id, "doc_blk");
+}
+
+#[test]
+fn blocking_verify_file_streams_the_file_then_verifies() {
+    let (server, _rt) = mock_server();
+    let client = client(server.uri());
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("abc.pdf");
+    std::fs::write(&file, b"abc").unwrap();
+    let found = client.documents.verify_file(&file).expect("verify_file");
+    assert_eq!(found.matches[0].document_id, "doc_blk");
+}
+
+#[test]
+fn blocking_verify_file_of_a_missing_path_is_io_error() {
+    let (server, rt) = mock_server();
+    let client = client(server.uri());
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("missing.pdf");
+    let err = client
+        .documents
+        .verify_file(&file)
+        .expect_err("missing file");
+    assert!(matches!(err, poli_page::Error::Read { .. }), "{err:?}");
+    assert_eq!(err.code(), "io_error");
+    assert!(err.message().starts_with("Failed to read file: "), "{err}");
+    let received = rt.block_on(server.received_requests()).unwrap();
+    assert!(received.is_empty(), "a request was sent");
 }
 
 #[test]

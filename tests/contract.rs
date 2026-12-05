@@ -27,8 +27,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use futures_util::StreamExt;
 use libtest_mimic::{Arguments, Failed, Trial};
 use poli_page::{
-    DocumentDescriptor, Error, Orientation, PageFormat, PoliPage, RenderInput, RenderMetadata,
-    Thumbnail, ThumbnailFormat, ThumbnailOptions,
+    DocumentDescriptor, DocumentProofResult, Error, Orientation, PageFormat, PoliPage, RenderInput,
+    RenderMetadata, Thumbnail, ThumbnailFormat, ThumbnailOptions, VerifyResult,
 };
 use regex::Regex;
 use serde::Deserialize;
@@ -54,7 +54,7 @@ const CASE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The normalization ids this file applies; each must be listed in the
 /// contract's policy.
-const NORMALIZATIONS_USED: [&str; 8] = [
+const NORMALIZATIONS_USED: [&str; 10] = [
     "N-STATUS-NULL",
     "N-REQID-NULL",
     "N-BYTES",
@@ -62,6 +62,8 @@ const NORMALIZATIONS_USED: [&str; 8] = [
     "N-THUMBS-ARRAY",
     "N-PREVIEW",
     "N-DESCRIPTOR",
+    "N-PROOF",
+    "N-VERIFY",
     "N-DURATION-MS",
 ];
 
@@ -88,8 +90,11 @@ struct Policy {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SdkErrorPolicy {
     message: String,
+    /// The message of the file helper's read failure (`io_error` only).
+    read_message: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -540,11 +545,64 @@ fn descriptor_value(d: &DocumentDescriptor) -> Value {
         "locale": d.locale,
         "pageCount": d.page_count,
         "sizeBytes": d.size_bytes,
+        "sha256": d.sha256,
         "createdAt": d.created_at,
         "metadata": d.metadata,
         "presignedPdfUrl": d.presigned_pdf_url,
         "expiresAt": d.expires_at,
     })
+}
+
+/// N-PROOF: `{ proof, jws }` with the fields of sdk-specification.md §7.7.
+fn proof_value(r: &DocumentProofResult) -> Value {
+    let p = &r.proof;
+    json!({
+        "proof": {
+            "iss": p.iss,
+            "iat": p.iat,
+            "type": p.proof_type,
+            "version": p.version,
+            "document": {
+                "id": p.document.id,
+                "organizationId": p.document.organization_id,
+                "projectId": p.document.project_id,
+                "projectSlug": p.document.project_slug,
+                "templateSlug": p.document.template_slug,
+                "environment": p.document.environment,
+                "createdAt": p.document.created_at,
+                "pageCount": p.document.page_count,
+                "sizeBytes": p.document.size_bytes,
+                "format": p.document.format,
+                "state": p.document.state,
+            },
+            "hashes": {
+                "pdfSha256": p.hashes.pdf_sha256,
+                "dataSha256": p.hashes.data_sha256,
+                "bundleHash": p.hashes.bundle_hash,
+            },
+            "engineVersion": p.engine_version,
+        },
+        "jws": r.jws,
+    })
+}
+
+/// N-VERIFY: `{ matches }` with the fields of sdk-specification.md §7.8.
+fn verify_value(r: &VerifyResult) -> Value {
+    let matches: Vec<Value> = r
+        .matches
+        .iter()
+        .map(|m| {
+            json!({
+                "documentId": m.document_id,
+                "projectSlug": m.project_slug,
+                "templateSlug": m.template_slug,
+                "environment": m.environment,
+                "createdAt": m.created_at,
+                "state": m.state,
+            })
+        })
+        .collect();
+    json!({ "matches": matches })
 }
 
 /// N-THUMBS-ARRAY: the SDK already returns the unwrapped array.
@@ -628,7 +686,8 @@ fn thumbnail_options(value: Option<&Value>) -> Result<Option<ThumbnailOptions>, 
     Ok(Some(options))
 }
 
-fn id_arg(args: &[Value]) -> Result<String, String> {
+/// `call.args[0]` as a string: a document id, or a hash for `documents.verify`.
+fn str_arg(args: &[Value]) -> Result<String, String> {
     string_field(args.first().unwrap_or(&Value::Null), "call.args[0]")
 }
 
@@ -671,27 +730,39 @@ async fn invoke(client: &PoliPage, call: &SdkCall) -> Result<Result<Value, Error
         }
         "documents.get" => client
             .documents
-            .get(&id_arg(args)?)
+            .get(&str_arg(args)?)
             .await
             .map(|d| descriptor_value(&d)),
+        // N-PROOF
+        "documents.proof" => client
+            .documents
+            .proof(&str_arg(args)?)
+            .await
+            .map(|r| proof_value(&r)),
+        // N-VERIFY
+        "documents.verify" => client
+            .documents
+            .verify(&str_arg(args)?)
+            .await
+            .map(|r| verify_value(&r)),
         // N-PREVIEW
         "documents.preview" => client
             .documents
-            .preview(&id_arg(args)?)
+            .preview(&str_arg(args)?)
             .await
             .map(|p| json!({ "html": p.html, "pageCount": p.page_count })),
         "documents.thumbnails" => {
             let options = thumbnail_options(args.get(1))?;
             client
                 .documents
-                .thumbnails(&id_arg(args)?, options)
+                .thumbnails(&str_arg(args)?, options)
                 .await
                 .map(|t| Value::Array(t.iter().map(thumbnail_value).collect()))
         }
         // N-DELETE-NULL
         "documents.delete" => client
             .documents
-            .delete(&id_arg(args)?)
+            .delete(&str_arg(args)?)
             .await
             .map(|()| Value::Null),
         other => return Err(format!("unknown SDK method in the contract: {other}")),
@@ -1236,6 +1307,29 @@ fn to_payload_matches(policy: PayloadPolicy) -> Result<(), String> {
         if err.code() != code {
             problems.push(format!("{code}: code() is {}", err.code()));
         }
+    }
+
+    // The file helper's read failure: `readMessage`, same code and no status.
+    let read_message = sdk_errors
+        .get("io_error")
+        .and_then(|policy| policy.read_message.as_deref())
+        .ok_or("the contract has no policy.sdkErrors.io_error.readMessage")?;
+    let read = Error::Read {
+        path: "in.pdf".into(),
+        source: std::io::Error::other("no such file"),
+    };
+    let want = read_message.replace("{reason}", "in.pdf: no such file");
+    if read.message() != want {
+        problems.push(format!(
+            "io_error: read message {:?}, not {want:?}",
+            read.message()
+        ));
+    }
+    if read.code() != "io_error" {
+        problems.push(format!("io_error: read code() is {}", read.code()));
+    }
+    if read.to_payload().status.is_some() {
+        problems.push("io_error: a read failure has a status".to_owned());
     }
 
     if problems.is_empty() {

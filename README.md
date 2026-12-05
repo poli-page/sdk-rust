@@ -211,6 +211,37 @@ client.documents.delete(&doc.document_id).await?;
 
 The presigned URL has a 15-minute TTL. If `download_pdf()` fails with `Error::Download { status: Some(403), .. }`, call `documents.get(id)` to refresh and retry. A document rendered in `sandbox` expires 30 days after creation.
 
+### Document integrity
+
+Every document records the SHA-256 of its PDF. `DocumentDescriptor::sha256` carries it (`None` from an API older than 0.19, or when no hash was recorded). Two methods turn it into a proof, and two helpers check a PDF you hold:
+
+```rust,no_run
+use poli_page::PoliPage;
+
+# async fn run() -> Result<(), Box<dyn std::error::Error>> {
+let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
+
+// The proof of a document's generation: the recorded hashes, and the same
+// payload signed by Poli Page as a compact JWS.
+let result = client.documents.proof("doc_abc123").await?;
+println!("{} {}", result.proof.hashes.pdf_sha256, result.proof.document.state);
+
+// Does this PDF come from Poli Page? The hash is computed here: the file is
+// never uploaded.
+let found = client.documents.verify_file("invoice.pdf").await?;
+for m in &found.matches {
+    println!("{} ({})", m.document_id, m.state);
+}
+# Ok(()) }
+```
+
+- `documents.proof(id)` returns `DocumentProofResult { proof, jws }`. It also answers for a deleted or expired document (`proof.document.state` is `available`, `deleted` or `expired`). A document with no recorded hash gets `404 PROOF_NOT_AVAILABLE`.
+- The SDK does not verify the signature and makes no JWKS call. To check `jws` offline, fetch `/.well-known/jwks.json` and verify the ES256 signature with a JOSE library.
+- `documents.verify(sha256)` returns `VerifyResult { matches }`, the documents of your key's scope whose PDF has this hash, newest first. No match is an empty list. The value is sent as given: a hash that is not 64 lowercase hex characters gets `400 VALIDATION_ERROR`.
+- `documents.verify_bytes(&bytes)` hashes the bytes it is given, then calls `verify`. `documents.verify_file(path)` reads the regular file in chunks, never whole into memory, hashes it, then calls `verify`. Neither uploads the PDF.
+- `verify_file` refuses anything that is not a regular file (a directory, a FIFO, a device) before opening it, and a path that cannot be read, with `Error::Read` (`io_error`, `Failed to read file: <path>: <reason>`, the `std::io::Error` as `source()`). No request is sent then. To hash a stream, collect it and use `verify_bytes`.
+- `state` (on a proof and on a match), `proof.type` and `proof.version` are open sets: a value the API adds comes back unchanged. A proof field this SDK does not know is dropped; the `jws` still holds it.
+
 ## Authentication & environments
 
 An API key belongs to one environment of your organization, and its text names that environment: `pp_{env}_` followed by 32 lowercase hex characters. Environment names are 1-20 characters: lowercase letters, digits and single inner hyphens, starting with a letter. A full key matches:
@@ -240,6 +271,10 @@ Standard and service keys share this one format. A render uses the project's cop
 | `client.documents.preview(id)` | `Result<DocumentPreviewResult, Error>` | Stored document's paginated HTML |
 | `client.documents.thumbnails(id, options)` | `Result<Vec<Thumbnail>, Error>` | Page thumbnails (JPEG/WebP/PNG, base64); `options` is `Option<ThumbnailOptions>` |
 | `client.documents.delete(id)` | `Result<(), Error>` | Soft-delete a stored document (a re-delete also succeeds) |
+| `client.documents.proof(id)` | `Result<DocumentProofResult, Error>` | The proof of a document's generation, and its signed JWS |
+| `client.documents.verify(sha256)` | `Result<VerifyResult, Error>` | The documents whose PDF has this SHA-256 |
+| `client.documents.verify_bytes(bytes)` | `Result<VerifyResult, Error>` | Hash the bytes here, then `verify` |
+| `client.documents.verify_file(path)` | `Result<VerifyResult, Error>` | Hash a file here (read in chunks), then `verify` |
 | `poli_page::render_to_file(client, input, path)` | `Result<(), Error>` | Render and stream to disk |
 | `DocumentDescriptor::download_pdf()` | `Result<Bytes, Error>` | Fetch PDF bytes from the descriptor's presigned URL |
 
@@ -292,9 +327,9 @@ match client.render.pdf(input).await {
 # Ok(()) }
 ```
 
-Every API-error variant exposes `status()` (HTTP status), `code()` (the wire error code) and `request_id()` (the `X-Request-Id` header — invaluable for support). `message()` is the bare explanation: for SDK-side errors the exact text every Poli Page SDK uses (`apiKey is required`, `Network request failed`, `Request timed out after <ms>ms`, `Failed to download PDF: HTTP <status>`, `Failed to download PDF: timeout`, `Invalid response: HTTP <status> body is not JSON`, `Failed to write PDF: <path>: <reason>`, …), which is also their `Display`. `to_payload()` returns all four, with the bare message, as one `ErrorPayload` with exactly the keys `code`, `message`, `status` and `requestId` (`status` and `requestId` are `null` when unknown; `status` is 503 for `network_error`, 504 for `timeout` and 502 for `invalid_response`).
+Every API-error variant exposes `status()` (HTTP status), `code()` (the wire error code) and `request_id()` (the `X-Request-Id` header, invaluable for support). `message()` is the bare explanation: for SDK-side errors the exact text every Poli Page SDK uses (`apiKey is required`, `Network request failed`, `Request timed out after <ms>ms`, `Failed to download PDF: HTTP <status>`, `Failed to download PDF: timeout`, `Invalid response: HTTP <status> body is not JSON`, `Failed to write PDF: <path>: <reason>`, `Failed to read file: <path>: <reason>`, …), which is also their `Display`. `to_payload()` returns all four, with the bare message, as one `ErrorPayload` with exactly the keys `code`, `message`, `status` and `requestId` (`status` and `requestId` are `null` when unknown; `status` is 503 for `network_error`, 504 for `timeout` and 502 for `invalid_response`).
 
-Two SDK codes come from outside the API: `invalid_response` is a 2xx answer whose body is not JSON where the method expects JSON (something between you and the API answered, such as a proxy or a captive portal); it keeps the real 2xx in `status()` and the `request_id()`. `io_error` is a file `render_to_file` could not write. Neither is retried. The predicates read the status: `is_auth_error()` is 401 or 403, `is_rate_limit_error()` 429, `is_validation_error()` 400.
+Two SDK codes come from outside the API: `invalid_response` is a 2xx answer whose body is not JSON where the method expects JSON (something between you and the API answered, such as a proxy or a captive portal); it keeps the real 2xx in `status()` and the `request_id()`. `io_error` is a file `render_to_file` could not write (`Error::Io`) or `documents.verify_file` could not read (`Error::Read`, `Failed to read file: <path>: <reason>`). Neither is retried. The predicates read the status: `is_auth_error()` is 401 or 403, `is_rate_limit_error()` 429, `is_validation_error()` 400.
 
 Four authentication and permission codes tell you what to do next, and none is retried. `API_KEY_EXPIRED` (401, `Error::Auth`): the key's expiry has passed, so create a new key in the dashboard and update `POLI_PAGE_API_KEY`. `PROJECT_OUT_OF_SCOPE` (403, `Error::PermissionDenied`): the key is restricted to other projects than the one rendered, so use a key that includes the project (not to be confused with the playground's `400 PROJECT_NOT_ALLOWED`). `PROJECT_ROLE_REQUIRED` (403, `Error::PermissionDenied`): your role on this restricted project is too low (the body names `requiredRole`), so ask a maintainer of the project, or an owner or admin, for it. `PROJECT_ACCESS_REQUIRES_PRO` (403, `Error::PermissionDenied`): project-level access needs the Pro plan or above. `INVALID_API_KEY` also covers a revoked key, a deleted environment, and a disabled or deleted service account. A document outside a restricted key's projects answers `404 DOCUMENT_NOT_FOUND`.
 

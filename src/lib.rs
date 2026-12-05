@@ -47,8 +47,10 @@ pub use fs::render_to_file;
 pub use render::Render;
 pub use retry::{RequestEvent, ResponseEvent, RetryEvent};
 pub use types::{
-    DocumentDescriptor, DocumentPreviewResult, MetadataValue, Orientation, PageFormat, RenderInput,
-    RenderMetadata, Thumbnail, ThumbnailFormat, ThumbnailOptions,
+    DocumentDescriptor, DocumentPreviewResult, DocumentProof, DocumentProofDocument,
+    DocumentProofHashes, DocumentProofResult, IntegrityMatch, MetadataValue, Orientation,
+    PageFormat, RenderInput, RenderMetadata, Thumbnail, ThumbnailFormat, ThumbnailOptions,
+    VerifyResult,
 };
 
 pub(crate) mod internal;

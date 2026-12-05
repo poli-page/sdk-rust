@@ -71,10 +71,15 @@ macro_rules! open_string_enum {
 
 pub mod document;
 pub mod input;
+pub mod integrity;
 pub mod page_format;
 pub mod thumbnail;
 
 pub use document::{DocumentDescriptor, DocumentPreviewResult};
 pub use input::{MetadataValue, RenderInput, RenderMetadata};
+pub use integrity::{
+    DocumentProof, DocumentProofDocument, DocumentProofHashes, DocumentProofResult, IntegrityMatch,
+    VerifyResult,
+};
 pub use page_format::{Orientation, PageFormat};
 pub use thumbnail::{Thumbnail, ThumbnailFormat, ThumbnailOptions};

@@ -728,3 +728,521 @@ mod invalid_response {
         check(&server, &errors, &err, 200).await;
     }
 }
+
+// =============================================================================
+// documents.proof, documents.verify, verify_bytes, verify_file
+// =============================================================================
+
+mod integrity {
+    use std::error::Error as _;
+    use std::path::Path;
+
+    use wiremock::matchers::body_json;
+
+    use super::*;
+
+    /// SHA-256 of the three ASCII bytes `abc`.
+    const ABC_SHA256: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    /// SHA-256 of zero bytes.
+    const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+    fn sha256_hex(data: &[u8]) -> String {
+        let digest = ring::digest::digest(&ring::digest::SHA256, data);
+        digest.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn proof_wire() -> serde_json::Value {
+        json!({
+            "jws": "eyJhbGciOiJFUzI1NiJ9.e30.c2ln",
+            "proof": {
+                "iss": "https://api.poli.page",
+                "iat": 1_796_380_000,
+                "type": "poli-page.document-proof",
+                "version": 1,
+                "document": {
+                    "id": "doc_abc123",
+                    "organizationId": "org_xyz",
+                    "projectId": "proj_42",
+                    "projectSlug": "billing",
+                    "templateSlug": "invoice",
+                    "environment": "sandbox",
+                    "createdAt": "2026-09-29T09:45:22.000Z",
+                    "pageCount": 2,
+                    "sizeBytes": 38421,
+                    "format": "A4",
+                    "state": "available"
+                },
+                "hashes": {
+                    "pdfSha256": ABC_SHA256,
+                    "dataSha256": null,
+                    "bundleHash": null
+                },
+                "engineVersion": "0.18.0"
+            }
+        })
+    }
+
+    fn matches_wire() -> serde_json::Value {
+        json!({
+            "matches": [{
+                "documentId": "doc_abc123",
+                "projectSlug": "billing",
+                "templateSlug": "invoice",
+                "environment": "sandbox",
+                "createdAt": "2026-09-29T09:45:22.000Z",
+                "state": "available"
+            }]
+        })
+    }
+
+    /// A server that answers `POST /v1/integrity/verify` for this hash only.
+    async fn verify_server(sha256: &str) -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/integrity/verify"))
+            .and(body_json(json!({ "sha256": sha256 })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(matches_wire()))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    // --- documents.proof -----------------------------------------------------
+
+    #[tokio::test]
+    async fn proof_fetches_the_proof_and_returns_both_parts() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/v1/documents/doc_abc123/proof"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(proof_wire()))
+            .mount(&server)
+            .await;
+        let client = build_client(server.uri()).await;
+        let result = client.documents.proof("doc_abc123").await.expect("proof");
+        assert_eq!(result.jws, "eyJhbGciOiJFUzI1NiJ9.e30.c2ln");
+        let proof = result.proof;
+        assert_eq!(proof.iss, "https://api.poli.page");
+        assert_eq!(proof.iat, 1_796_380_000);
+        assert_eq!(proof.proof_type, "poli-page.document-proof");
+        assert_eq!(proof.version, 1);
+        assert_eq!(proof.engine_version.as_deref(), Some("0.18.0"));
+        assert_eq!(proof.document.id, "doc_abc123");
+        assert_eq!(proof.document.organization_id, "org_xyz");
+        assert_eq!(proof.document.project_id.as_deref(), Some("proj_42"));
+        assert_eq!(proof.document.project_slug.as_deref(), Some("billing"));
+        assert_eq!(proof.document.template_slug.as_deref(), Some("invoice"));
+        assert_eq!(proof.document.environment, "sandbox");
+        assert_eq!(proof.document.created_at, "2026-09-29T09:45:22.000Z");
+        assert_eq!(proof.document.page_count, 2);
+        assert_eq!(proof.document.size_bytes, 38421);
+        assert_eq!(proof.document.format, "A4");
+        assert_eq!(proof.document.state, "available");
+        assert_eq!(proof.hashes.pdf_sha256, ABC_SHA256);
+        assert!(proof.hashes.data_sha256.is_none());
+        assert!(proof.hashes.bundle_hash.is_none());
+        // A GET: no body, no idempotency key.
+        let req = &server.received_requests().await.unwrap()[0];
+        assert!(req.body.is_empty());
+        assert!(req.headers.get("idempotency-key").is_none());
+    }
+
+    #[tokio::test]
+    async fn proof_encodes_special_characters_in_id() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/v1/documents/doc%20a%2Fb/proof"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(proof_wire()))
+            .mount(&server)
+            .await;
+        let client = build_client(server.uri()).await;
+        client.documents.proof("doc a/b").await.expect("proof");
+    }
+
+    #[tokio::test]
+    async fn proof_keeps_unknown_values_and_drops_unknown_fields() {
+        // A later proof layout: version 2, a state this SDK does not know,
+        // and a field it does not model.
+        let mut wire = proof_wire();
+        wire["proof"]["version"] = json!(2);
+        wire["proof"]["document"]["state"] = json!("sealed");
+        wire["proof"]["seal"] = json!({ "ref": "seal_1" });
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/v1/documents/doc_abc123/proof"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(wire))
+            .mount(&server)
+            .await;
+        let client = build_client(server.uri()).await;
+        let result = client.documents.proof("doc_abc123").await.expect("proof");
+        assert_eq!(result.proof.version, 2);
+        assert_eq!(result.proof.document.state, "sealed");
+    }
+
+    #[tokio::test]
+    async fn proof_on_a_200_that_is_not_json_is_invalid_response() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/v1/documents/doc_abc123/proof"))
+            .respond_with(ResponseTemplate::new(200).set_body_string("not json"))
+            .mount(&server)
+            .await;
+        let client = PoliPage::builder()
+            .api_key("pp_sandbox_x")
+            .base_url(server.uri())
+            .max_retries(2)
+            .retry_delay(Duration::from_millis(1))
+            .timeout(Duration::from_secs(2))
+            .build()
+            .expect("builder");
+        let err = client
+            .documents
+            .proof("doc_abc123")
+            .await
+            .expect_err("not json");
+        assert!(
+            matches!(err, poli_page::Error::InvalidResponse { .. }),
+            "{err:?}"
+        );
+        assert_eq!(err.code(), "invalid_response");
+        assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn proof_not_available_is_not_found_and_not_retried() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/v1/documents/doc_abc123/proof"))
+            .respond_with(ResponseTemplate::new(404).set_body_json(json!({
+                "error": "PROOF_NOT_AVAILABLE",
+                "detail": "No hash was recorded for this document."
+            })))
+            .mount(&server)
+            .await;
+        let client = build_client(server.uri()).await;
+        let err = client.documents.proof("doc_abc123").await.expect_err("404");
+        assert_eq!(err.code(), poli_page::error_codes::PROOF_NOT_AVAILABLE);
+        assert_eq!(err.status(), Some(404));
+        assert!(!err.is_retryable());
+    }
+
+    // --- documents.verify ----------------------------------------------------
+
+    #[tokio::test]
+    async fn verify_posts_the_hash_and_returns_the_matches() {
+        let server = verify_server(ABC_SHA256).await;
+        let client = build_client(server.uri()).await;
+        let result = client.documents.verify(ABC_SHA256).await.expect("verify");
+        assert_eq!(result.matches.len(), 1);
+        let m = &result.matches[0];
+        assert_eq!(m.document_id, "doc_abc123");
+        assert_eq!(m.project_slug.as_deref(), Some("billing"));
+        assert_eq!(m.template_slug.as_deref(), Some("invoice"));
+        assert_eq!(m.environment, "sandbox");
+        assert_eq!(m.created_at, "2026-09-29T09:45:22.000Z");
+        assert_eq!(m.state, "available");
+        // A POST: it carries an Idempotency-Key like every other POST.
+        let req = &server.received_requests().await.unwrap()[0];
+        assert!(req.headers.get("idempotency-key").is_some());
+    }
+
+    #[tokio::test]
+    async fn verify_sends_the_value_as_given_without_validating_it() {
+        // An uppercase or short value goes through: the API answers 400.
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/integrity/verify"))
+            .and(body_json(json!({ "sha256": "ABC" })))
+            .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+                "error": "VALIDATION_ERROR",
+                "detail": "sha256 must be 64 lowercase hex characters"
+            })))
+            .mount(&server)
+            .await;
+        let client = build_client(server.uri()).await;
+        let err = client.documents.verify("ABC").await.expect_err("400");
+        assert_eq!(err.code(), poli_page::error_codes::VALIDATION_ERROR);
+        assert_eq!(err.status(), Some(400));
+    }
+
+    #[tokio::test]
+    async fn verify_with_no_match_is_an_empty_list() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/integrity/verify"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "matches": [] })))
+            .mount(&server)
+            .await;
+        let client = build_client(server.uri()).await;
+        let result = client
+            .documents
+            .verify(&"0".repeat(64))
+            .await
+            .expect("verify");
+        assert!(result.matches.is_empty());
+    }
+
+    #[tokio::test]
+    async fn verify_keeps_an_unknown_state() {
+        let mut wire = matches_wire();
+        wire["matches"][0]["state"] = json!("sealed");
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/integrity/verify"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(wire))
+            .mount(&server)
+            .await;
+        let client = build_client(server.uri()).await;
+        let result = client.documents.verify(ABC_SHA256).await.expect("verify");
+        assert_eq!(result.matches[0].state, "sealed");
+    }
+
+    // --- documents.verify_bytes ----------------------------------------------
+
+    #[tokio::test]
+    async fn verify_bytes_sends_the_sha256_of_abc() {
+        let server = verify_server(ABC_SHA256).await;
+        let client = build_client(server.uri()).await;
+        let result = client
+            .documents
+            .verify_bytes(b"abc")
+            .await
+            .expect("verify_bytes");
+        assert_eq!(result.matches.len(), 1);
+        let req = &server.received_requests().await.unwrap()[0];
+        assert_eq!(
+            std::str::from_utf8(&req.body).unwrap(),
+            format!(r#"{{"sha256":"{ABC_SHA256}"}}"#)
+        );
+    }
+
+    #[tokio::test]
+    async fn verify_bytes_of_zero_bytes_sends_the_sha256_of_nothing() {
+        let server = verify_server(EMPTY_SHA256).await;
+        let client = build_client(server.uri()).await;
+        client
+            .documents
+            .verify_bytes(&[])
+            .await
+            .expect("verify_bytes");
+    }
+
+    #[tokio::test]
+    async fn verify_bytes_hashes_only_the_slice_it_is_given() {
+        // A slice of a larger buffer: the bytes around it are not hashed.
+        let buffer = b"xxabcxx";
+        let server = verify_server(ABC_SHA256).await;
+        let client = build_client(server.uri()).await;
+        client
+            .documents
+            .verify_bytes(&buffer[2..5])
+            .await
+            .expect("verify_bytes");
+    }
+
+    #[tokio::test]
+    async fn verify_bytes_accepts_a_vec_and_bytes() {
+        let server = verify_server(ABC_SHA256).await;
+        let client = build_client(server.uri()).await;
+        let vec: Vec<u8> = b"abc".to_vec();
+        client.documents.verify_bytes(&vec).await.expect("vec");
+        let bytes = bytes::Bytes::from_static(b"abc");
+        client.documents.verify_bytes(&bytes).await.expect("bytes");
+    }
+
+    // --- documents.verify_file -----------------------------------------------
+
+    /// The server received nothing.
+    async fn assert_no_request(server: &MockServer) {
+        assert!(
+            server.received_requests().await.unwrap().is_empty(),
+            "a request was sent"
+        );
+    }
+
+    /// `io_error` for `target`, the path given to `verify_file`.
+    async fn assert_read_error(err: &poli_page::Error, target: &Path, server: &MockServer) {
+        assert!(matches!(err, poli_page::Error::Read { .. }), "{err:?}");
+        assert_eq!(err.code(), "io_error");
+        assert_eq!(err.status(), None);
+        assert_eq!(err.request_id(), None);
+        assert!(!err.is_retryable());
+        assert!(err.message().starts_with("Failed to read file: "), "{err}");
+        let source = err
+            .source()
+            .and_then(|s| s.downcast_ref::<std::io::Error>())
+            .expect("the io::Error is the source");
+        assert_eq!(
+            err.message(),
+            format!("Failed to read file: {}: {source}", target.display())
+        );
+        assert_no_request(server).await;
+    }
+
+    #[tokio::test]
+    async fn verify_file_sends_the_sha256_of_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("abc.pdf");
+        std::fs::write(&file, b"abc").unwrap();
+        let server = verify_server(ABC_SHA256).await;
+        let client = build_client(server.uri()).await;
+        let result = client
+            .documents
+            .verify_file(&file)
+            .await
+            .expect("verify_file");
+        assert_eq!(result.matches.len(), 1);
+        assert_eq!(result.matches[0].document_id, "doc_abc123");
+        let req = &server.received_requests().await.unwrap()[0];
+        assert_eq!(
+            std::str::from_utf8(&req.body).unwrap(),
+            format!(r#"{{"sha256":"{ABC_SHA256}"}}"#)
+        );
+    }
+
+    #[tokio::test]
+    async fn verify_file_accepts_str_and_pathbuf() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("abc.pdf");
+        std::fs::write(&file, b"abc").unwrap();
+        let server = verify_server(ABC_SHA256).await;
+        let client = build_client(server.uri()).await;
+        client
+            .documents
+            .verify_file(file.to_str().unwrap())
+            .await
+            .expect("&str");
+        client
+            .documents
+            .verify_file(file.clone())
+            .await
+            .expect("PathBuf");
+    }
+
+    #[tokio::test]
+    async fn verify_file_of_an_empty_file_sends_the_sha256_of_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("empty.pdf");
+        std::fs::write(&file, b"").unwrap();
+        let server = verify_server(EMPTY_SHA256).await;
+        let client = build_client(server.uri()).await;
+        client
+            .documents
+            .verify_file(&file)
+            .await
+            .expect("verify_file");
+    }
+
+    #[tokio::test]
+    async fn verify_file_reads_a_file_larger_than_one_chunk() {
+        // 3 MiB + 7 bytes, a size that is no multiple of any chunk size.
+        let data: Vec<u8> = (0..(3 * 1024 * 1024 + 7))
+            .map(|i| (i % 251) as u8)
+            .collect();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("big.pdf");
+        std::fs::write(&file, &data).unwrap();
+        let want = sha256_hex(&data);
+        let server = verify_server(&want).await;
+        let client = build_client(server.uri()).await;
+        client
+            .documents
+            .verify_file(&file)
+            .await
+            .expect("verify_file");
+    }
+
+    #[tokio::test]
+    async fn verify_file_of_a_missing_path_is_io_error_and_sends_no_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("missing.pdf");
+        let server = MockServer::start().await;
+        let client = build_client(server.uri()).await;
+        let err = client
+            .documents
+            .verify_file(&file)
+            .await
+            .expect_err("missing");
+        assert_read_error(&err, &file, &server).await;
+        let source = err
+            .source()
+            .and_then(|s| s.downcast_ref::<std::io::Error>())
+            .unwrap();
+        assert_eq!(source.kind(), std::io::ErrorKind::NotFound);
+    }
+
+    #[tokio::test]
+    async fn verify_file_of_a_directory_is_not_a_regular_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = MockServer::start().await;
+        let client = build_client(server.uri()).await;
+        let err = client
+            .documents
+            .verify_file(dir.path())
+            .await
+            .expect_err("directory");
+        assert_read_error(&err, dir.path(), &server).await;
+        assert_eq!(
+            err.message(),
+            format!(
+                "Failed to read file: {}: not a regular file",
+                dir.path().display()
+            )
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn verify_file_follows_a_symbolic_link_to_a_regular_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("abc.pdf");
+        std::fs::write(&file, b"abc").unwrap();
+        let link = dir.path().join("link.pdf");
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        let server = verify_server(ABC_SHA256).await;
+        let client = build_client(server.uri()).await;
+        client
+            .documents
+            .verify_file(&link)
+            .await
+            .expect("verify_file through a link");
+    }
+
+    /// A FIFO is refused from its attributes, never opened: opening one
+    /// blocks until a writer appears. The call is raced against a timer so
+    /// that a hang fails the test instead of blocking the suite.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn verify_file_of_a_fifo_is_refused_at_once_and_never_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("pipe");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .expect("mkfifo");
+        assert!(made.success(), "mkfifo failed");
+        let server = MockServer::start().await;
+        let client = build_client(server.uri()).await;
+        let outcome = tokio::time::timeout(
+            Duration::from_millis(1500),
+            client.documents.verify_file(&fifo),
+        )
+        .await;
+        let Ok(result) = outcome else {
+            // Release the reader stuck in open(), so the runtime can end.
+            let release = fifo.clone();
+            std::thread::spawn(move || {
+                let _ = std::fs::OpenOptions::new().write(true).open(release);
+            });
+            panic!("verify_file opened the FIFO and waited for a writer");
+        };
+        let err = result.expect_err("fifo");
+        assert_read_error(&err, &fifo, &server).await;
+        assert_eq!(
+            err.message(),
+            format!(
+                "Failed to read file: {}: not a regular file",
+                fifo.display()
+            )
+        );
+    }
+}

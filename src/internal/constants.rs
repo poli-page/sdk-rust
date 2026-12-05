@@ -17,6 +17,9 @@ pub(crate) const PATH_RENDER: &str = "/v1/render";
 /// optionally `/preview` or `/thumbnails`.
 pub(crate) const PATH_DOCUMENTS: &str = "/v1/documents";
 
+/// The integrity check: `POST` with `{ "sha256": "<64 lowercase hex>" }`.
+pub(crate) const PATH_INTEGRITY_VERIFY: &str = "/v1/integrity/verify";
+
 // Client defaults
 pub(crate) const DEFAULT_BASE_URL: &str = "https://api.poli.page";
 pub(crate) const DEFAULT_MAX_RETRIES: u32 = 2;
