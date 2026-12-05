@@ -54,7 +54,7 @@ jobs:
       # the pinned API contract so tests/contract.rs never skips.
       - name: API contract
         id: contract
-        uses: poli-page/api-contract@46f756fbed20bffb101f126a1b8eb358c94cab6c # v0.19.0-dev.2
+        uses: poli-page/api-contract@46f756fbed20bffb101f126a1b8eb358c94cab6c # v0.19.0
       - name: cargo test (integration, --ignored)
         env:
           CI: "true"

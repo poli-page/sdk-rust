@@ -8,6 +8,8 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-05
+
 ### Added
 
 - `DocumentDescriptor::sha256` (`Option<String>`): the SHA-256 of the stored PDF. `None` from an API older than 0.19, or when no hash was recorded.
@@ -21,7 +23,7 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 ### Changed
 
 - CI, the integration tests and the Release workflow run the API contract
-  v0.19.0-dev.2.
+  v0.19.0.
 
 ## [0.18.0] - 2026-12-04
 
