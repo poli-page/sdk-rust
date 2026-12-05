@@ -5,6 +5,48 @@
 //! open sets (spec §10): a value the API adds comes back unchanged. A field
 //! this SDK does not know is dropped; the [`DocumentProofResult::jws`] still
 //! holds it.
+//!
+//! Every type here is `#[non_exhaustive]`: the API may add a field to the
+//! proof, and the SDK may then add it here in a minor release. Read the
+//! fields; a struct literal or an exhaustive pattern outside this crate does
+//! not compile:
+//!
+//! ```compile_fail,E0639
+//! let _ = poli_page::VerifyResult { matches: Vec::new() };
+//! ```
+//!
+//! ```compile_fail,E0638
+//! fn f(r: poli_page::DocumentProofResult) { let poli_page::DocumentProofResult { proof, jws } = r; }
+//! ```
+//!
+//! ```compile_fail,E0638
+//! fn f(p: poli_page::DocumentProof) {
+//!     let poli_page::DocumentProof { iss, iat, proof_type, version, document, hashes, engine_version } = p;
+//! }
+//! ```
+//!
+//! ```compile_fail,E0638
+//! fn f(d: poli_page::DocumentProofDocument) {
+//!     let poli_page::DocumentProofDocument {
+//!         id, organization_id, project_id, project_slug, template_slug, environment,
+//!         created_at, page_count, size_bytes, format, state,
+//!     } = d;
+//! }
+//! ```
+//!
+//! ```compile_fail,E0638
+//! fn f(h: poli_page::DocumentProofHashes) {
+//!     let poli_page::DocumentProofHashes { pdf_sha256, data_sha256, bundle_hash } = h;
+//! }
+//! ```
+//!
+//! ```compile_fail,E0638
+//! fn f(m: poli_page::IntegrityMatch) {
+//!     let poli_page::IntegrityMatch {
+//!         document_id, project_slug, template_slug, environment, created_at, state,
+//!     } = m;
+//! }
+//! ```
 
 use serde::Deserialize;
 
@@ -15,6 +57,7 @@ use serde::Deserialize;
 /// offline, fetch `GET /.well-known/jwks.json` and verify [`Self::jws`]
 /// (ES256) with a JOSE library.
 #[derive(Debug, Clone, Deserialize)]
+#[non_exhaustive]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentProofResult {
     /// The proof payload.
@@ -25,6 +68,7 @@ pub struct DocumentProofResult {
 
 /// The proof payload: what the API recorded when it generated the document.
 #[derive(Debug, Clone, Deserialize)]
+#[non_exhaustive]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentProof {
     /// Issuer of the proof.
@@ -47,6 +91,7 @@ pub struct DocumentProof {
 
 /// The document a [`DocumentProof`] is about.
 #[derive(Debug, Clone, Deserialize)]
+#[non_exhaustive]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentProofDocument {
     /// Document id.
@@ -76,6 +121,7 @@ pub struct DocumentProofDocument {
 
 /// The hashes recorded for a document.
 #[derive(Debug, Clone, Deserialize)]
+#[non_exhaustive]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentProofHashes {
     /// SHA-256 of the PDF, 64 lowercase hex characters.
@@ -88,6 +134,7 @@ pub struct DocumentProofHashes {
 
 /// The answer of [`crate::Documents::verify`].
 #[derive(Debug, Clone, Deserialize)]
+#[non_exhaustive]
 #[serde(rename_all = "camelCase")]
 pub struct VerifyResult {
     /// The documents whose PDF has the hash, newest first. Empty when none
@@ -97,6 +144,7 @@ pub struct VerifyResult {
 
 /// A document whose PDF has the hash that was verified.
 #[derive(Debug, Clone, Deserialize)]
+#[non_exhaustive]
 #[serde(rename_all = "camelCase")]
 pub struct IntegrityMatch {
     /// Document id.

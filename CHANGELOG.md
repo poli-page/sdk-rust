@@ -16,6 +16,7 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 - `Error::Read` (`io_error`, `Failed to read file: <path>: <reason>`): `verify_file` could not read the path, which is missing, not a regular file (a directory, a FIFO, a device) or unreadable. No status, never retried, no request sent.
 - `error_codes::PROOF_NOT_AVAILABLE` (404, `Error::NotFound`: no hash was recorded for the document) and `error_codes::PROOF_SIGNING_UNAVAILABLE` (503, retried like any 5xx).
 - `sha2` is now a normal dependency, for the local hash.
+- The six integrity types are `#[non_exhaustive]`, so a field the API adds to the proof can come in a minor release: read their fields, do not build them or match them exhaustively.
 
 ### Changed
 
