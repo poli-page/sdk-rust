@@ -9,6 +9,7 @@
 //! For everything else prefer the async surface; it's the same code path
 //! without the block_on overhead.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +17,10 @@ use bytes::Bytes;
 use tokio::runtime::Runtime;
 
 use crate::Error;
-use crate::{DocumentDescriptor, DocumentPreviewResult, RenderInput, Thumbnail, ThumbnailOptions};
+use crate::{
+    DocumentDescriptor, DocumentPreviewResult, DocumentProofResult, RenderInput, Thumbnail,
+    ThumbnailOptions, VerifyResult,
+};
 use crate::{RequestEvent, ResponseEvent, RetryEvent};
 
 pub mod fs;
@@ -298,5 +302,25 @@ impl Documents {
     /// Sync counterpart of [`crate::Documents::delete`].
     pub fn delete(&self, id: &str) -> Result<(), Error> {
         self.runtime.block_on(self.inner.delete(id))
+    }
+
+    /// Sync counterpart of [`crate::Documents::proof`].
+    pub fn proof(&self, id: &str) -> Result<DocumentProofResult, Error> {
+        self.runtime.block_on(self.inner.proof(id))
+    }
+
+    /// Sync counterpart of [`crate::Documents::verify`].
+    pub fn verify(&self, sha256: &str) -> Result<VerifyResult, Error> {
+        self.runtime.block_on(self.inner.verify(sha256))
+    }
+
+    /// Sync counterpart of [`crate::Documents::verify_bytes`].
+    pub fn verify_bytes(&self, bytes: &[u8]) -> Result<VerifyResult, Error> {
+        self.runtime.block_on(self.inner.verify_bytes(bytes))
+    }
+
+    /// Sync counterpart of [`crate::Documents::verify_file`].
+    pub fn verify_file(&self, path: impl AsRef<Path>) -> Result<VerifyResult, Error> {
+        self.runtime.block_on(self.inner.verify_file(path))
     }
 }

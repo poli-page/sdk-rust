@@ -27,6 +27,10 @@ export function buildMetaSidecar(packageVersion: string): MetaSidecar {
       { slug: 'documents-preview', name: 'client.documents.preview' },
       { slug: 'documents-thumbnails', name: 'client.documents.thumbnails' },
       { slug: 'documents-delete', name: 'client.documents.delete' },
+      { slug: 'documents-proof', name: 'client.documents.proof' },
+      { slug: 'documents-verify', name: 'client.documents.verify' },
+      { slug: 'documents-verify-bytes', name: 'client.documents.verify_bytes' },
+      { slug: 'documents-verify-file', name: 'client.documents.verify_file' },
       { slug: 'render-to-file', name: 'render_to_file' },
     ],
     errors: [
@@ -56,6 +60,7 @@ export function buildMetaSidecar(packageVersion: string): MetaSidecar {
       { code: 'TEMPLATE_NOT_FOUND' },
       { code: 'DOCUMENT_NOT_FOUND' },
       { code: 'DOCUMENT_GONE' },
+      { code: 'PROOF_NOT_AVAILABLE' },
       { code: 'VALIDATION_ERROR' },
       { code: 'MISSING_DATA' },
       { code: 'MISSING_TEMPLATE_SLUG' },
@@ -72,6 +77,7 @@ export function buildMetaSidecar(packageVersion: string): MetaSidecar {
       { code: 'STORAGE_ACCESS_DENIED' },
       { code: 'PUBLISH_IN_PROGRESS' },
       { code: 'ORGANIZATION_MIGRATING' },
+      { code: 'PROOF_SIGNING_UNAVAILABLE' },
       { code: 'RENDER_TIMEOUT' },
     ],
   };

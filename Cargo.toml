@@ -32,6 +32,7 @@ http         = "1.1"
 url          = "2.5"
 httpdate     = "1.0"
 rand         = "0.10"
+sha2         = "0.11"
 
 # `render_to_file` asks the OS whether the target may be written
 # (`access(W_OK)`) without opening it; already in the graph through tempfile.

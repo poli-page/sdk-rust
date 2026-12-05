@@ -52,6 +52,11 @@ pub struct DocumentDescriptor {
     pub page_count: u32,
     /// Size of the stored PDF in bytes.
     pub size_bytes: u64,
+    /// SHA-256 of the stored PDF, 64 lowercase hex characters. `None` when
+    /// the API sent none: an API older than 0.19, or a document with no
+    /// recorded hash. Feed it to [`crate::Documents::proof`] or compare it
+    /// with the hash of a file you hold.
+    pub sha256: Option<String>,
     /// Creation timestamp (ISO 8601 string; not parsed — no `chrono` dep).
     pub created_at: String,
     /// Caller-supplied metadata, echoed back. Always non-`None` (defaults to
@@ -184,6 +189,34 @@ mod tests {
         assert!(d.metadata.is_empty());
         // Back-ref not attached yet — that's `attach_client`'s job.
         assert!(d.client.is_none());
+    }
+
+    #[test]
+    fn sha256_is_read_when_present() {
+        let mut wire = sample_wire();
+        wire["sha256"] = json!("93e31154c364805a3ef8c904bc257f5ef77600c31b67d392704cd6e1e9cd0657");
+        let d: DocumentDescriptor = serde_json::from_value(wire).unwrap();
+        assert_eq!(
+            d.sha256.as_deref(),
+            Some("93e31154c364805a3ef8c904bc257f5ef77600c31b67d392704cd6e1e9cd0657")
+        );
+    }
+
+    #[test]
+    fn a_null_sha256_is_read_as_none() {
+        let mut wire = sample_wire();
+        wire["sha256"] = json!(null);
+        let d: DocumentDescriptor = serde_json::from_value(wire).unwrap();
+        assert!(d.sha256.is_none());
+    }
+
+    #[test]
+    fn a_descriptor_with_no_sha256_key_is_read_as_none() {
+        // An API older than 0.19 does not send the key at all.
+        let wire = sample_wire();
+        assert!(wire.get("sha256").is_none());
+        let d: DocumentDescriptor = serde_json::from_value(wire).unwrap();
+        assert!(d.sha256.is_none());
     }
 
     #[test]

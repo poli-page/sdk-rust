@@ -7,7 +7,7 @@ use std::time::Duration;
 /// The variants split into two families:
 ///
 /// - **Reserved (SDK-internal)** — `InvalidOptions`, `Connection`, `Timeout`,
-///   `Aborted`, `Download`, `InvalidResponse`, `Io`, `Internal`. Carry no API
+///   `Aborted`, `Download`, `InvalidResponse`, `Io`, `Read`, `Internal`. Carry no API
 ///   `code`; the wire-level constant returned by [`Error::code`] is fixed per
 ///   variant (`"invalid_options"`, `"network_error"`, etc.).
 /// - **API status** — `BadRequest`, `Auth`, `PermissionDenied`, `NotFound`,
@@ -101,6 +101,21 @@ pub enum Error {
     #[error("Failed to write PDF: {}: {source}", .path.display())]
     Io {
         /// The path the caller gave `render_to_file`.
+        path: std::path::PathBuf,
+        /// The I/O error.
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// [`crate::Documents::verify_file`] could not read the file: the path
+    /// does not exist, is not a regular file (a directory, a FIFO, a device,
+    /// a socket), or could not be opened or read. Same wire code as
+    /// [`Error::Io`] (`io_error`). Never retried, no status, and no request
+    /// is sent. Displays as
+    /// `Failed to read file: <path>: <the I/O error's own text>`.
+    #[error("Failed to read file: {}: {source}", .path.display())]
+    Read {
+        /// The path the caller gave `verify_file`.
         path: std::path::PathBuf,
         /// The I/O error.
         #[source]
@@ -293,6 +308,10 @@ impl Clone for Error {
                 path: path.clone(),
                 source: std::io::Error::new(source.kind(), source.to_string()),
             },
+            Error::Read { path, source } => Error::Read {
+                path: path.clone(),
+                source: std::io::Error::new(source.kind(), source.to_string()),
+            },
             Error::Internal { message, status } => Error::Internal {
                 message: message.clone(),
                 status: *status,
@@ -420,7 +439,7 @@ impl Error {
     /// `true` when the SDK retries this error: a network failure, a timeout,
     /// a 5xx or a 429, except `QUOTA_EXCEEDED`, `OVERAGE_CAP_EXCEEDED` and
     /// `STORAGE_ACCESS_DENIED`. Never for `Aborted`, `InvalidResponse`
-    /// (`invalid_response`) or `Io` (`io_error`), and never for `Download`
+    /// (`invalid_response`), `Io` or `Read` (`io_error`), and never for `Download`
     /// (`DOWNLOAD_FAILED`): the presigned-URL download is not retried,
     /// whatever the storage status.
     #[must_use]
@@ -430,6 +449,7 @@ impl Error {
             | Error::Download { .. }
             | Error::InvalidResponse { .. }
             | Error::Io { .. }
+            | Error::Read { .. }
             | Error::InvalidOptions { .. } => false,
             Error::Connection { .. } | Error::Timeout { .. } => true,
             _ => match self.status() {
@@ -445,8 +465,8 @@ impl Error {
     /// request failed`, `Request timed out after <ms>ms`, `Request was
     /// aborted`, `Failed to download PDF: HTTP <status>`, `Failed to download
     /// PDF: network error`, `Failed to download PDF: timeout`, `Invalid
-    /// response: HTTP <status> body is not JSON` or `Failed to write PDF:
-    /// <reason>`. For API errors it is the body's `detail`, else `title`,
+    /// response: HTTP <status> body is not JSON`, `Failed to write PDF:
+    /// <reason>` or `Failed to read file: <reason>`. For API errors it is the body's `detail`, else `title`,
     /// else `message`, else `HTTP <status>`.
     #[must_use]
     pub fn message(&self) -> std::borrow::Cow<'_, str> {
@@ -465,7 +485,8 @@ impl Error {
             Error::Timeout { .. }
             | Error::Aborted
             | Error::InvalidResponse { .. }
-            | Error::Io { .. } => std::borrow::Cow::Owned(self.to_string()),
+            | Error::Io { .. }
+            | Error::Read { .. } => std::borrow::Cow::Owned(self.to_string()),
         }
     }
 
@@ -487,7 +508,8 @@ impl Error {
             | Error::Connection { .. }
             | Error::Timeout { .. }
             | Error::Aborted
-            | Error::Io { .. } => None,
+            | Error::Io { .. }
+            | Error::Read { .. } => None,
         }
     }
 
@@ -505,7 +527,7 @@ impl Error {
             Error::Aborted => "aborted",
             Error::Download { .. } => "DOWNLOAD_FAILED",
             Error::InvalidResponse { .. } => "invalid_response",
-            Error::Io { .. } => "io_error",
+            Error::Io { .. } | Error::Read { .. } => "io_error",
             Error::Internal { .. } => "INTERNAL_ERROR",
             Error::BadRequest { code, .. }
             | Error::Auth { code, .. }
@@ -625,6 +647,9 @@ pub mod error_codes {
     pub const DOCUMENT_NOT_FOUND: &str = "DOCUMENT_NOT_FOUND";
     /// The document existed but was deleted (410).
     pub const DOCUMENT_GONE: &str = "DOCUMENT_GONE";
+    /// The document has no recorded hash, so no proof exists for it (404).
+    /// Not retried.
+    pub const PROOF_NOT_AVAILABLE: &str = "PROOF_NOT_AVAILABLE";
 
     // --- Validation (400 / 413) ---
     /// Request body failed schema validation (including unknown fields).
@@ -667,6 +692,8 @@ pub mod error_codes {
     pub const PUBLISH_IN_PROGRESS: &str = "PUBLISH_IN_PROGRESS";
     /// The organization is being migrated (503). Retried.
     pub const ORGANIZATION_MIGRATING: &str = "ORGANIZATION_MIGRATING";
+    /// The API cannot sign the proof right now (503). Retried like any 5xx.
+    pub const PROOF_SIGNING_UNAVAILABLE: &str = "PROOF_SIGNING_UNAVAILABLE";
     /// The render did not finish in time (504). Retried.
     pub const RENDER_TIMEOUT: &str = "RENDER_TIMEOUT";
 }
@@ -1106,8 +1133,8 @@ mod tests {
 
     // --- error_codes ---
 
-    /// The 36 API codes of the contract, and nothing else.
-    const CONTRACT_API_CODES: [&str; 36] = [
+    /// The 38 API codes of the contract, and nothing else.
+    const CONTRACT_API_CODES: [&str; 38] = [
         "API_KEY_EXPIRED",
         "DOCUMENT_GONE",
         "DOCUMENT_NOT_FOUND",
@@ -1133,6 +1160,8 @@ mod tests {
         "PROJECT_OUT_OF_SCOPE",
         "PROJECT_REQUIRED_FOR_DOCUMENT",
         "PROJECT_ROLE_REQUIRED",
+        "PROOF_NOT_AVAILABLE",
+        "PROOF_SIGNING_UNAVAILABLE",
         "PUBLISH_IN_PROGRESS",
         "QUOTA_EXCEEDED",
         "RATE_LIMIT_EXCEEDED",
@@ -1218,6 +1247,25 @@ mod tests {
         assert_eq!(error_codes::RENDER_BODY_TOO_LARGE, "RENDER_BODY_TOO_LARGE");
         assert_eq!(error_codes::DOCUMENT_TOO_LARGE, "DOCUMENT_TOO_LARGE");
         assert_eq!(error_codes::RENDER_TIMEOUT, "RENDER_TIMEOUT");
+    }
+
+    #[test]
+    fn error_codes_new_in_the_integrity_proof_are_exported() {
+        assert_eq!(error_codes::PROOF_NOT_AVAILABLE, "PROOF_NOT_AVAILABLE");
+        assert_eq!(
+            error_codes::PROOF_SIGNING_UNAVAILABLE,
+            "PROOF_SIGNING_UNAVAILABLE"
+        );
+        // 404 is not retried, 503 is, like any other 5xx.
+        let proof = |status, code: &str| Error::Api {
+            status,
+            code: code.into(),
+            message: "x".into(),
+            request_id: None,
+            source: None,
+        };
+        assert!(!proof(404, error_codes::PROOF_NOT_AVAILABLE).is_retryable());
+        assert!(proof(503, error_codes::PROOF_SIGNING_UNAVAILABLE).is_retryable());
     }
 
     #[test]
@@ -1307,6 +1355,47 @@ mod tests {
         assert!(cloned.source().is_some());
     }
 
+    fn read() -> Error {
+        Error::Read {
+            path: "in/invoice.pdf".into(),
+            source: std::io::Error::new(std::io::ErrorKind::NotFound, "No such file"),
+        }
+    }
+
+    #[test]
+    fn read_error_is_io_error_with_no_status_and_chains_the_io_error() {
+        use std::error::Error as _;
+        let err = read();
+        assert_eq!(err.code(), "io_error");
+        // The message names the path as given, then the I/O error's text.
+        let want = format!(
+            "Failed to read file: {}: No such file",
+            std::path::Path::new("in/invoice.pdf").display()
+        );
+        assert_eq!(err.message(), want);
+        assert_eq!(err.to_string(), want);
+        assert_eq!(err.status(), None);
+        assert_eq!(err.request_id(), None);
+        assert!(!err.is_retryable());
+        assert!(!err.is_network_error());
+        assert!(!err.is_auth_error());
+        assert!(!err.is_validation_error());
+        let source = err.source().expect("source");
+        assert_eq!(
+            source
+                .downcast_ref::<std::io::Error>()
+                .map(std::io::Error::kind),
+            Some(std::io::ErrorKind::NotFound)
+        );
+        assert_eq!(err.to_payload().status, None);
+        assert_eq!(err.to_payload().code, "io_error");
+        // A clone keeps the kind and the text.
+        let cloned = err.clone();
+        assert_eq!(cloned.message(), err.message());
+        assert!(matches!(cloned, Error::Read { .. }));
+        assert!(cloned.source().is_some());
+    }
+
     #[test]
     fn download_timeout_is_never_retryable() {
         let err = Error::Download {
@@ -1331,6 +1420,7 @@ mod tests {
             download(Some(503)),
             invalid_response(),
             io(),
+            read(),
             Error::Internal {
                 message: "x".into(),
                 status: Some(200),

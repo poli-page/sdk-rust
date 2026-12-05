@@ -13,4 +13,6 @@
 //! the feature enabled unless `--ignored` is passed.
 
 #[cfg(feature = "integration")]
+mod documents;
+#[cfg(feature = "integration")]
 mod render;

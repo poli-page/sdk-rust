@@ -111,6 +111,41 @@ const METHODS: readonly MethodTarget[] = [
     locate: (td) => findMethodOn(td, 'Documents', 'delete'),
   },
   {
+    slug: 'documents-proof',
+    displayName: 'client.documents.proof',
+    exampleFile: 'documents-proof.rs',
+    // `GET /v1/documents/:id/proof`. Also answers for a deleted document, so no DOCUMENT_GONE.
+    errorCodes: [
+      'DOCUMENT_NOT_FOUND', 'FORBIDDEN', 'VALIDATION_ERROR', 'PROOF_NOT_AVAILABLE', 'PROOF_SIGNING_UNAVAILABLE',
+      ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER,
+    ],
+    locate: (td) => findMethodOn(td, 'Documents', 'proof'),
+  },
+  {
+    slug: 'documents-verify',
+    displayName: 'client.documents.verify',
+    exampleFile: 'documents-verify.rs',
+    // `POST /v1/integrity/verify`: a value that is not 64 lowercase hex characters gets VALIDATION_ERROR.
+    errorCodes: ['VALIDATION_ERROR', 'FORBIDDEN', ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER],
+    locate: (td) => findMethodOn(td, 'Documents', 'verify'),
+  },
+  {
+    slug: 'documents-verify-bytes',
+    displayName: 'client.documents.verify_bytes',
+    exampleFile: 'documents-verify.rs',
+    // The hash is computed here, then `verify`.
+    errorCodes: ['VALIDATION_ERROR', 'FORBIDDEN', ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER],
+    locate: (td) => findMethodOn(td, 'Documents', 'verify_bytes'),
+  },
+  {
+    slug: 'documents-verify-file',
+    displayName: 'client.documents.verify_file',
+    exampleFile: 'documents-verify.rs',
+    // io_error: the path is missing, not a regular file, or cannot be read (`Error::Read`, no request sent).
+    errorCodes: ['io_error', 'VALIDATION_ERROR', 'FORBIDDEN', ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER],
+    locate: (td) => findMethodOn(td, 'Documents', 'verify_file'),
+  },
+  {
     slug: 'render-to-file',
     displayName: 'render_to_file',
     exampleFile: 'render-to-file.rs',
