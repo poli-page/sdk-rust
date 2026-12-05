@@ -1,4 +1,4 @@
-//! The `documents` namespace — `client.documents.{get, preview, thumbnails,
+//! The `documents` namespace: `client.documents.{get, preview, thumbnails,
 //! delete, proof, verify, verify_bytes, verify_file}`.
 //!
 //! Spec §6 / Node `src/documents.ts`.

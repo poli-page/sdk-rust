@@ -686,7 +686,8 @@ fn thumbnail_options(value: Option<&Value>) -> Result<Option<ThumbnailOptions>, 
     Ok(Some(options))
 }
 
-fn id_arg(args: &[Value]) -> Result<String, String> {
+/// `call.args[0]` as a string: a document id, or a hash for `documents.verify`.
+fn str_arg(args: &[Value]) -> Result<String, String> {
     string_field(args.first().unwrap_or(&Value::Null), "call.args[0]")
 }
 
@@ -729,39 +730,39 @@ async fn invoke(client: &PoliPage, call: &SdkCall) -> Result<Result<Value, Error
         }
         "documents.get" => client
             .documents
-            .get(&id_arg(args)?)
+            .get(&str_arg(args)?)
             .await
             .map(|d| descriptor_value(&d)),
         // N-PROOF
         "documents.proof" => client
             .documents
-            .proof(&id_arg(args)?)
+            .proof(&str_arg(args)?)
             .await
             .map(|r| proof_value(&r)),
         // N-VERIFY
         "documents.verify" => client
             .documents
-            .verify(&id_arg(args)?)
+            .verify(&str_arg(args)?)
             .await
             .map(|r| verify_value(&r)),
         // N-PREVIEW
         "documents.preview" => client
             .documents
-            .preview(&id_arg(args)?)
+            .preview(&str_arg(args)?)
             .await
             .map(|p| json!({ "html": p.html, "pageCount": p.page_count })),
         "documents.thumbnails" => {
             let options = thumbnail_options(args.get(1))?;
             client
                 .documents
-                .thumbnails(&id_arg(args)?, options)
+                .thumbnails(&str_arg(args)?, options)
                 .await
                 .map(|t| Value::Array(t.iter().map(thumbnail_value).collect()))
         }
         // N-DELETE-NULL
         "documents.delete" => client
             .documents
-            .delete(&id_arg(args)?)
+            .delete(&str_arg(args)?)
             .await
             .map(|()| Value::Null),
         other => return Err(format!("unknown SDK method in the contract: {other}")),

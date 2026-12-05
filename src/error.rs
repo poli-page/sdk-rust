@@ -7,9 +7,9 @@ use std::time::Duration;
 /// The variants split into two families:
 ///
 /// - **Reserved (SDK-internal)** — `InvalidOptions`, `Connection`, `Timeout`,
-///   `Aborted`, `Download`, `InvalidResponse`, `Io`, `Read`, `Internal`. Carry no API
-///   `code`; the wire-level constant returned by [`Error::code`] is fixed per
-///   variant (`"invalid_options"`, `"network_error"`, etc.).
+///   `Aborted`, `Download`, `InvalidResponse`, `Io`, `Read`, `Internal`.
+///   Carry no API `code`; the wire-level constant returned by [`Error::code`]
+///   is fixed per variant (`"invalid_options"`, `"network_error"`, etc.).
 /// - **API status** — `BadRequest`, `Auth`, `PermissionDenied`, `NotFound`,
 ///   `Gone`, `RateLimited`, `Api`. Carry the HTTP `status`, the wire
 ///   `code` field, the human `message`, and the `request_id` (when the
@@ -466,8 +466,8 @@ impl Error {
     /// aborted`, `Failed to download PDF: HTTP <status>`, `Failed to download
     /// PDF: network error`, `Failed to download PDF: timeout`, `Invalid
     /// response: HTTP <status> body is not JSON`, `Failed to write PDF:
-    /// <reason>` or `Failed to read file: <reason>`. For API errors it is the body's `detail`, else `title`,
-    /// else `message`, else `HTTP <status>`.
+    /// <reason>` or `Failed to read file: <reason>`. For API errors it is the
+    /// body's `detail`, else `title`, else `message`, else `HTTP <status>`.
     #[must_use]
     pub fn message(&self) -> std::borrow::Cow<'_, str> {
         match self {
