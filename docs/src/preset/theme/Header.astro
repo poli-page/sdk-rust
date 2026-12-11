@@ -1,0 +1,221 @@
+---
+/*
+ * The header of the SDK and integration docs sites (docs-site spec §12.7), in place
+ * of Starlight's own. It reads `virtual:starlight/components/*` as Starlight's default
+ * Header does, so a site's own override of Search or ThemeSelect still shows.
+ */
+import Search from 'virtual:starlight/components/Search';
+import SocialIcons from 'virtual:starlight/components/SocialIcons';
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
+import { SITES, changelogVersion, currentSite } from './site-info.mjs';
+
+const current = currentSite(import.meta.env.BASE_URL);
+const version = changelogVersion();
+const columns = [
+	{ title: 'SDKs', sites: SITES.sdks },
+	{ title: 'Integrations', sites: SITES.integrations },
+];
+---
+
+<header class="pp-header">
+	<a class="pp-brand" href="https://docs.poli.page" aria-label="Poli Page docs">
+		<svg viewBox="0 0 512 512" width="24" height="24" aria-hidden="true">
+			<path fill="#808080" d="M0,352h160v160H64c-35.32,0-64-28.68-64-64v-96h0Z"></path>
+			<path fill="#808080" d="M352,0h96C483.32,0,512,28.68,512,64v96h-160V0h0Z"></path>
+			<path fill="#4d4d4d" d="M320,0H32C14.33,0,0,14.33,0,32v288h160v-160h160V0Z"></path>
+			<path fill="#3979ca" d="M352,192v160h-160v160h288c17.67,0,32-14.33,32-32V192h-160Z"></path>
+		</svg>
+		<span>Poli Page</span>
+	</a>
+
+	<details class="pp-switcher">
+		<summary>{current.name} {current.kind}</summary>
+		<div class="pp-switcher-menu">
+			{
+				columns.map((column) => (
+					<div class="pp-switcher-column">
+						<p class="pp-switcher-title">{column.title}</p>
+						<ul>
+							{column.sites.map((site) => (
+								<li>
+									<a
+										href={site.url}
+										class:list={['pp-switcher-link', { 'is-current': site === current }]}
+										aria-current={site === current ? 'true' : undefined}
+									>
+										<span>{site.name}</span>
+										<code>{site.pkg}</code>
+									</a>
+								</li>
+							))}
+						</ul>
+					</div>
+				))
+			}
+		</div>
+	</details>
+
+	<span class="pp-version">v{version}</span>
+
+	<div class="pp-search"><Search /></div>
+
+	<nav class="pp-links">
+		<a href="https://docs.poli.page">Poli Page docs</a>
+		<a href="https://play.poli.page">Playground</a>
+	</nav>
+	<div class="pp-tools">
+		<SocialIcons />
+		<ThemeSelect />
+	</div>
+</header>
+
+<style>
+	.pp-header {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		height: 100%;
+		color: var(--role-ink);
+		font-family: var(--font-family-sans);
+	}
+
+	.pp-brand {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		color: var(--role-ink);
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.pp-switcher {
+		position: relative;
+	}
+
+	.pp-switcher summary {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+		padding: 0.25rem 0.75rem;
+		border: 1px solid var(--role-line);
+		border-radius: 999px;
+		background: var(--role-surface);
+		font-size: var(--sl-text-sm);
+		cursor: pointer;
+		list-style: none;
+	}
+
+	.pp-switcher summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.pp-switcher summary::after {
+		content: '';
+		width: 0.4rem;
+		height: 0.4rem;
+		border-inline-end: 1.5px solid var(--role-muted);
+		border-block-end: 1.5px solid var(--role-muted);
+		transform: rotate(45deg) translateY(-2px);
+	}
+
+	.pp-switcher-menu {
+		position: absolute;
+		inset-block-start: calc(100% + 0.5rem);
+		inset-inline-start: 0;
+		z-index: 10;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(13rem, 1fr));
+		gap: 1rem;
+		padding: 0.75rem;
+		border: 1px solid var(--role-line);
+		border-radius: 12px;
+		background: var(--role-surface-raised);
+		box-shadow: 0 8px 24px var(--role-shadow-soft);
+	}
+
+	.pp-switcher-column ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.pp-switcher-title {
+		margin: 0 0 0.25rem;
+		padding-inline: 0.5rem;
+		color: var(--role-muted);
+		font-size: var(--sl-text-xs);
+		font-weight: 600;
+		text-transform: uppercase;
+	}
+
+	.pp-switcher-link {
+		display: flex;
+		flex-direction: column;
+		padding: 0.375rem 0.5rem;
+		border-radius: 8px;
+		color: var(--role-ink);
+		font-size: var(--sl-text-sm);
+		text-decoration: none;
+	}
+
+	.pp-switcher-link:hover {
+		background: var(--role-surface-sunken);
+	}
+
+	.pp-switcher-link code {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--role-muted);
+		font-family: var(--font-family-mono);
+		font-size: var(--sl-text-xs);
+	}
+
+	.pp-switcher-link.is-current {
+		background: var(--role-tint);
+		color: var(--role-link);
+	}
+
+	.pp-version {
+		color: var(--role-muted);
+		font-family: var(--font-family-mono);
+		font-size: var(--sl-text-xs);
+	}
+
+	.pp-search {
+		display: flex;
+		flex: 1;
+		justify-content: center;
+	}
+
+	.pp-links,
+	.pp-tools {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+	}
+
+	.pp-links a {
+		color: var(--role-muted);
+		font-size: var(--sl-text-sm);
+		text-decoration: none;
+	}
+
+	.pp-links a:hover {
+		color: var(--role-link);
+	}
+
+	@media (max-width: 50rem) {
+		.pp-links,
+		.pp-version,
+		.pp-brand span {
+			display: none;
+		}
+
+		.pp-switcher-menu {
+			grid-template-columns: 1fr;
+			max-block-size: calc(100dvh - var(--sl-nav-height) - 1rem);
+			overflow-y: auto;
+		}
+	}
+</style>
