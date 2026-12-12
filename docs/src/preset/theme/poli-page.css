@@ -1,0 +1,483 @@
+/*
+ * Primitives: the raw palette of the Poli Page design system.
+ *
+ * Plain custom properties on :root, deliberately outside `@theme`, so Tailwind
+ * generates no utility for them. Apps never use a primitive directly: they use
+ * the semantic roles in semantic.css, whose values (themes.css) point here.
+ * Values come from the locked marketing site (light + Midnight).
+ */
+:root {
+	/* Blue: brand and action. 600 is the primary CTA and link blue, 500 the logo. */
+	--palette-blue-50: #eaf1fa;
+	--palette-blue-100: #dce8f6;
+	--palette-blue-200: #a9c6ec;
+	--palette-blue-300: #7ab0f0;
+	--palette-blue-500: #3979ca;
+	--palette-blue-600: #2a5ea8;
+	--palette-blue-700: #234e8c;
+	--palette-blue-900: #14294a;
+
+	/* Stone: the warm paper neutrals of the light theme. */
+	--palette-stone-0: #ffffff;
+	--palette-stone-50: #faf9f6;
+	--palette-stone-75: #f6f7f9;
+	--palette-stone-100: #efece6;
+	--palette-stone-200: #e4e0d8;
+	--palette-stone-950: #1c1917;
+
+	/* Slate: cool greys for secondary text, control borders and the sheet's edge. */
+	--palette-slate-100: #d3d8df;
+	--palette-slate-200: #b4bac6;
+	--palette-slate-300: #a3b3c9;
+	--palette-slate-500: #7d8699;
+	--palette-slate-600: #5a6472;
+
+	/* Navy: the Midnight surfaces, darkest first. */
+	--palette-navy-1000: #050b15;
+	--palette-navy-950: #08111f;
+	--palette-navy-900: #0f1b2e;
+	--palette-navy-850: #16253b;
+	--palette-navy-700: #253a5c;
+	--palette-navy-600: #5a6f8f;
+	--palette-navy-500: #5f7ba8;
+	--palette-navy-50: #e6edf7;
+
+	/* Preview: the grey the rendering engine paints behind a page, so the
+	   editor and playground previews look like the real output. */
+	--palette-preview-grey: #525659;
+
+	/* Status. The 700 grades are the light theme's text tones, the 300 grades
+	   Midnight's; the 50 and 950 grades are their subtle backgrounds. */
+	--palette-red-50: #fdecea;
+	--palette-red-300: #ff8a80;
+	--palette-red-700: #b42318;
+	--palette-red-950: #3a1517;
+	--palette-green-50: #e6f4ef;
+	--palette-green-300: #5fd4a8;
+	--palette-green-700: #0d7356;
+	--palette-green-950: #0f2e26;
+	--palette-amber-50: #fbf1dc;
+	--palette-amber-300: #f1c21b;
+	--palette-amber-700: #8a5a00;
+	--palette-amber-950: #33280b;
+
+	/* Motion */
+	--duration-fast: 150ms;
+	--duration-base: 200ms;
+	--duration-slow: 500ms;
+}
+
+/*
+ * Theme values for every semantic role, light and Midnight.
+ *
+ * Each role is written once with `light-dark(<light>, <midnight>)`. The theme
+ * that applies comes from `color-scheme`: by default the OS preference, and an
+ * explicit `data-theme` (set by the app on the root from the user's setting, or on any subtree)
+ * overrides it. One declaration per role means the two themes cannot drift
+ * apart in which roles they define. tests/contrast.spec.ts checks every pair.
+ */
+:root {
+	color-scheme: light dark;
+}
+
+[data-theme='light'] {
+	color-scheme: light;
+}
+
+[data-theme='midnight'] {
+	color-scheme: dark;
+}
+
+:root {
+	/* Surfaces, back to front */
+	--role-canvas: light-dark(var(--palette-stone-100), var(--palette-navy-950));
+	--role-surface: light-dark(var(--palette-stone-0), var(--palette-navy-900));
+	--role-surface-raised: light-dark(var(--palette-stone-50), var(--palette-navy-850));
+	--role-surface-sunken: light-dark(var(--palette-stone-75), var(--palette-navy-1000));
+	--role-tint: light-dark(var(--palette-blue-50), var(--palette-blue-900));
+
+	/* Text */
+	--role-ink: light-dark(var(--palette-stone-950), var(--palette-navy-50));
+	--role-muted: light-dark(var(--palette-slate-600), var(--palette-slate-300));
+	--role-link: light-dark(var(--palette-blue-600), var(--palette-blue-300));
+
+	/* Action: the primary button keeps the same blue fill and white text in
+	   both themes. */
+	--role-action: var(--palette-blue-600);
+	--role-action-hover: light-dark(var(--palette-stone-950), var(--palette-blue-700));
+	--role-on-action: var(--palette-stone-0);
+	/* The website's primary hover: the page's ink extreme, white on Midnight. */
+	--role-action-hover-contrast: light-dark(var(--palette-stone-950), var(--palette-stone-0));
+	--role-on-action-hover-contrast: light-dark(var(--palette-stone-0), var(--palette-navy-1000));
+
+	/* Focus ring: the link tone, not the action blue, which is too dark to show
+	   as a ring on Midnight surfaces (2.7:1). */
+	--role-focus: light-dark(var(--palette-blue-600), var(--palette-blue-300));
+
+	/* Lines: `line` for dividers, `line-strong` for control boundaries (3:1). */
+	--role-line: light-dark(var(--palette-stone-200), var(--palette-navy-700));
+	--role-line-strong: light-dark(var(--palette-slate-500), var(--palette-navy-500));
+	/* The website's ghost-button outline, below 3:1: the label identifies the
+	   control, so WCAG 1.4.11 does not ask the border to stand out. */
+	--role-line-ghost: light-dark(var(--palette-slate-200), var(--palette-navy-600));
+
+	/* Brand: the logo blue, for the mark only. */
+	--role-brand: var(--palette-blue-500);
+
+	/* Status: text tone, its subtle background, and the text on a solid fill. */
+	--role-danger: light-dark(var(--palette-red-700), var(--palette-red-300));
+	--role-danger-subtle: light-dark(var(--palette-red-50), var(--palette-red-950));
+	--role-on-danger: light-dark(var(--palette-stone-0), var(--palette-navy-950));
+	--role-success: light-dark(var(--palette-green-700), var(--palette-green-300));
+	--role-success-solid: var(--palette-green-700);
+	--role-success-subtle: light-dark(var(--palette-green-50), var(--palette-green-950));
+	--role-warning: light-dark(var(--palette-amber-700), var(--palette-amber-300));
+	--role-warning-subtle: light-dark(var(--palette-amber-50), var(--palette-amber-950));
+	--role-info: light-dark(var(--palette-blue-600), var(--palette-blue-300));
+	--role-info-subtle: light-dark(var(--palette-blue-50), var(--palette-blue-900));
+
+	/* Behind rendered pages in the editor and playground previews. The same in
+	   both themes, and never under text: status copy over a preview sits on its
+	   own surface. */
+	--role-preview-canvas: var(--palette-preview-grey);
+
+	/* Scrim behind dialogs */
+	--role-scrim: light-dark(rgb(28 25 23 / 0.45), rgb(5 11 21 / 0.7));
+
+	/* Elevation. `light-dark()` takes colours only, so each shadow is a fixed
+	   geometry over a themed colour. */
+	--role-shadow-soft: light-dark(rgb(28 25 23 / 0.09), rgb(0 0 0 / 0.5));
+	--role-shadow: light-dark(rgb(0 0 0 / 0.27), rgb(0 0 0 / 0.7));
+	--role-shadow-strong: light-dark(rgb(0 0 0 / 0.45), rgb(0 0 0 / 0.85));
+
+	/* Sheet of paper: a hairline edge and one drop per theme (a soft one in
+	   Light, a deep one in Midnight; each is transparent in the other theme). */
+	--role-sheet-edge: light-dark(var(--palette-slate-100), var(--palette-navy-700));
+	--role-sheet-drop: light-dark(rgb(28 25 23 / 0.4), transparent);
+	--role-sheet-drop-deep: light-dark(transparent, rgb(0 0 0 / 1));
+
+	/* Page indicator pill: its fill, the text on it, its drop (Light) and its
+	   hairline (Midnight). */
+	--role-indicator: light-dark(var(--palette-stone-950), var(--palette-navy-1000));
+	--role-on-indicator: var(--palette-stone-0);
+	--role-indicator-drop: light-dark(rgb(28 25 23 / 0.27), transparent);
+	--role-indicator-edge: light-dark(transparent, var(--palette-navy-700));
+}
+
+/*
+ * Font slots: Inter and JetBrains Mono first, the system fonts after. The
+ * @font-face rules for the two families are in font-faces.css, which the tokens'
+ * index does not import: the three apps that use the families import it
+ * themselves, and a site with other fonts (the website, the docs, the SDK bundle,
+ * the demo kit) sets the slots to its own families.
+ */
+:root {
+	--font-family-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+	--font-family-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
+}
+
+/*
+ * The docs theme: Starlight's `--sl-*` variables bridged onto the roles of
+ * @poli-page/tokens (design-system spec §6), so a docs page follows the Light
+ * and Midnight themes with no colour of its own. Every colour below is a
+ * `var(--role-*)`, never a hex value.
+ *
+ * Shared on purpose: the SDK docs bundle copies this file, so it holds every
+ * rule the SDK sites need and nothing specific to docs.poli.page content.
+ *
+ * Starlight's own styles sit in cascade layers, so these unlayered rules win
+ * at any specificity.
+ */
+
+/*
+ * IBM Plex, self-hosted from public/fonts (design-system spec §6.3): the latin
+ * subset, which holds every character of the English and French pages. Sans is
+ * a variable file covering 400 to 700; mono has one file per weight.
+ */
+@font-face {
+	src: url('./fonts/ibm-plex-sans-latin.woff2') format('woff2');
+	font-family: 'IBM Plex Sans';
+	font-weight: 400 700;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	src: url('./fonts/ibm-plex-mono-400-latin.woff2') format('woff2');
+	font-family: 'IBM Plex Mono';
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	src: url('./fonts/ibm-plex-mono-500-latin.woff2') format('woff2');
+	font-family: 'IBM Plex Mono';
+	font-weight: 500;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	src: url('./fonts/ibm-plex-mono-600-latin.woff2') format('woff2');
+	font-family: 'IBM Plex Mono';
+	font-weight: 600;
+	font-style: normal;
+	font-display: swap;
+}
+
+/*
+ * The bridge. Starlight declares these on `:root, ::backdrop` (dark) and on
+ * `:root[data-theme='light']`; the roles are `light-dark()` pairs, so one
+ * declaration serves both themes.
+ */
+:root,
+::backdrop {
+	--font-family-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--font-family-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+	--sl-font: var(--font-family-sans);
+	--sl-font-mono: var(--font-family-mono);
+
+	/* The reading column is a sheet; the chrome around it is the canvas. */
+	--sl-color-bg: var(--role-surface);
+	--sl-color-black: var(--role-surface);
+	--sl-color-bg-nav: var(--role-canvas);
+	--sl-color-bg-sidebar: var(--role-canvas);
+
+	--sl-color-white: var(--role-ink);
+	--sl-color-gray-1: var(--role-ink);
+	--sl-color-gray-2: var(--role-ink);
+	--sl-color-text: var(--role-ink);
+	--sl-color-gray-3: var(--role-muted);
+	--sl-color-gray-4: var(--role-muted);
+	--sl-color-gray-5: var(--role-line);
+	--sl-color-hairline: var(--role-line);
+	--sl-color-hairline-light: var(--role-line);
+	--sl-color-hairline-shade: var(--role-line);
+	--sl-color-gray-6: var(--role-surface-sunken);
+	--sl-color-gray-7: var(--role-surface-sunken);
+	--sl-color-bg-inline-code: var(--role-surface-sunken);
+
+	--sl-color-accent: var(--role-action);
+	--sl-color-bg-accent: var(--role-action);
+	--sl-color-text-invert: var(--role-on-action);
+	--sl-color-accent-low: var(--role-tint);
+	--sl-color-accent-high: var(--role-link);
+	--sl-color-text-accent: var(--role-link);
+
+	--sl-color-orange: var(--role-warning);
+	--sl-color-orange-high: var(--role-warning);
+	--sl-color-orange-low: var(--role-warning-subtle);
+	--sl-color-red: var(--role-danger);
+	--sl-color-red-high: var(--role-danger);
+	--sl-color-red-low: var(--role-danger-subtle);
+	--sl-color-green: var(--role-success);
+	--sl-color-green-high: var(--role-success);
+	--sl-color-green-low: var(--role-success-subtle);
+	--sl-color-blue: var(--role-info);
+	--sl-color-blue-high: var(--role-info);
+	--sl-color-blue-low: var(--role-info-subtle);
+	/* The docs use no purple, and no role is its own: it reads as info. */
+	--sl-color-purple: var(--role-info);
+	--sl-color-purple-high: var(--role-info);
+	--sl-color-purple-low: var(--role-info-subtle);
+
+	--sl-color-backdrop-overlay: var(--role-scrim);
+}
+
+/* Starlight writes data-theme="dark" on the root; the tokens key Midnight on
+   'midnight', so the dark value of every `light-dark()` role comes from this. */
+[data-theme='dark'] {
+	color-scheme: dark;
+}
+
+/* Page frame. Radii are written here (4 px, 8 px, pill): the tokens keep their
+   scale in the Tailwind theme, which this plain-CSS host does not load. */
+body {
+	background: var(--role-canvas);
+}
+
+/* The article is a sheet on the canvas. */
+.main-pane {
+	min-height: calc(100vh - var(--sl-nav-height));
+	background: var(--role-surface);
+	border-inline: 1px solid var(--role-line);
+}
+
+.right-sidebar {
+	background: var(--role-canvas);
+}
+
+/*
+ * Page widths (design-system spec §6.2): sidebar 250 px, article on its sheet,
+ * contents 220 px, the whole frame within 1440 px and centred on a wider screen.
+ * Starlight sizes both sidebars from `--sl-sidebar-width` and pins the article
+ * against the contents column, so the contents width, the frame and the article's
+ * centring are the rules below. Screen only: print.css zeroes the sidebar width.
+ */
+@media screen {
+	:root {
+		--sl-sidebar-width: 250px;
+		--sl-content-pad-x: clamp(18px, 4vw, 56px);
+	}
+}
+
+@media screen and (min-width: 50rem) {
+	/* Up to 1440 px the header keeps its own side padding; wider, its content sits on the
+	   frame's outer edges. `100%` is the viewport's width here: the header
+	   and the sidebars are fixed, so the viewport is their containing block. */
+	.header {
+		padding-inline: max(var(--sl-nav-pad-x), (100% - 1440px) / 2);
+	}
+
+	.sidebar-pane {
+		inset-inline-start: max(0px, calc((100% - 1440px) / 2));
+	}
+
+	.main-frame {
+		width: 100%;
+		max-width: 1440px;
+		margin-inline: auto;
+	}
+}
+
+@media screen and (min-width: 72rem) {
+	/* Starlight makes a table a scrolling block, which shrinks to its content. A
+	   table box cannot scroll, so where the contents column is in the row the cells
+	   and their inline code break an unbreakable word (`anywhere` counts in the
+	   min-content width; Starlight's `break-word` on `code` does not) and the table
+	   fits the column whatever it holds. Below 72 rem the block scrolls. */
+	.sl-markdown-content table:not(:where(.not-content *)) {
+		display: table;
+		width: 100%;
+	}
+
+	.sl-markdown-content table:not(:where(.not-content *)) :is(th, td, code) {
+		overflow-wrap: anywhere;
+	}
+
+	.right-sidebar-container {
+		width: 220px;
+	}
+
+	/* The contents panel sizes itself from the sidebar width, so it gets the narrower one. */
+	.right-sidebar {
+		--sl-sidebar-width: 220px;
+
+		inset-inline-end: max(0px, calc((100% - 1440px) / 2));
+		width: var(--sl-sidebar-width);
+	}
+
+	:where([data-has-sidebar][data-has-toc]) .main-pane {
+		--sl-content-margin-inline: auto;
+
+		width: calc(100% - 220px);
+	}
+
+	/* Starlight's 45rem leaves wide empty bands on the 970 px sheet at 1440 px; its
+	   splash pages (no sidebar) keep their own width. */
+	html[data-has-sidebar] {
+		--sl-content-width: 50rem;
+	}
+}
+
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover,
+.sidebar-content a[aria-current='page']:focus {
+	background-color: var(--role-tint);
+	color: var(--role-link);
+}
+
+/* The current table-of-contents entry, marked by a bar on its inline start. */
+.right-sidebar a[aria-current='true'] {
+	border-inline-start: 2px solid var(--role-link);
+	border-radius: 0;
+}
+
+.pagination-links a {
+	border: 1px solid var(--role-line);
+	border-radius: 8px;
+	box-shadow: none;
+}
+
+.pagination-links a:hover {
+	border-color: var(--role-link);
+}
+
+.pagination-links a:hover .link-title {
+	color: var(--role-link);
+}
+
+/* Scoped as Starlight scopes the background it pairs with: components that opt
+   out with `.not-content` (and the badges, which draw their own border) stay bare. */
+.sl-markdown-content :not(pre) > code:not(:where(.not-content *)) {
+	border: 1px solid var(--role-line);
+	border-radius: 4px;
+}
+
+.sl-link-button {
+	border-radius: 9999px;
+}
+
+.sl-link-button.primary {
+	background: var(--role-action);
+	border-color: var(--role-action);
+	color: var(--role-on-action);
+}
+
+.sl-link-button.primary:hover {
+	background: var(--role-action-hover);
+	border-color: var(--role-action-hover);
+	color: var(--role-on-action);
+}
+
+.sl-link-button.secondary {
+	border-color: var(--role-line-ghost);
+}
+
+
+/* The preset's tables and callouts, in roles. */
+.pp-method-signature,
+.pp-params-table,
+.pp-error-table,
+.pp-runtime-matrix,
+.pp-api-key-callout {
+	border: 1px solid var(--role-line);
+	border-radius: 8px;
+	background: var(--role-surface-raised);
+	color: var(--role-ink);
+}
+
+.pp-params-table,
+.pp-error-table,
+.pp-runtime-matrix {
+	border-collapse: separate;
+	border-spacing: 0;
+	overflow: hidden;
+	width: 100%;
+}
+
+.pp-params-table th,
+.pp-error-table th,
+.pp-runtime-matrix th {
+	border-bottom: 1px solid var(--role-line-strong);
+	background: var(--role-surface-raised);
+	color: var(--role-ink);
+	text-align: start;
+}
+
+.pp-params-table td,
+.pp-error-table td,
+.pp-runtime-matrix td {
+	border-bottom: 1px solid var(--role-line);
+}
+
+.pp-params-table tr:last-child td,
+.pp-error-table tr:last-child td,
+.pp-runtime-matrix tr:last-child td {
+	border-bottom: 0;
+}
+
+.pp-api-key-callout {
+	border-inline-start: 3px solid var(--role-action);
+}
