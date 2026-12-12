@@ -202,7 +202,7 @@ impl Documents {
         Ok(())
     }
 
-    /// Retrieve the proof of a document's generation: the recorded hashes and
+    /// Retrieve the proof of a document's generation, the recorded hashes and
     /// the same payload signed by Poli Page as a compact JWS.
     ///
     /// Spec §7.7. GET `/v1/documents/:id/proof`. Unlike the other documents

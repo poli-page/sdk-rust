@@ -1,0 +1,15 @@
+{
+	"source": "9d44255864cf6579a8cb54c45b8dd1e12e287527",
+	"files": {
+		"poli-page.css": "0b047b08c6510ba0f6ecb2ca1824ee6cf2aa6f4db776a0149f5d22b7a8f8b287",
+		"ec-themes.json": "828a1110e3a3d34403662030b7193b427d21a541bf569567d0170a08860bd895",
+		"fonts/ibm-plex-sans-latin.woff2": "056e4e2459f57a0033c8c9c844ff19d6e42ac8602027803d4345823bcc939818",
+		"fonts/ibm-plex-mono-400-latin.woff2": "c36f509c0a8f9f85f29cb44bc8701d8a9e0b14c499e77a884f789ead7093a7ac",
+		"fonts/ibm-plex-mono-500-latin.woff2": "a76f53ca6612e7b3828eec2311098675b7f9849ae4169a8bcef6302aec02a6c0",
+		"fonts/ibm-plex-mono-600-latin.woff2": "ad4580d8cb4b5f627c2d18457656732f7f7b070f7837fbc380e08054157e6f6c",
+		"Header.astro": "178cdbff5a1badc94da0eeafa085cbb1a72f7b355e769d4120510db475a35955",
+		"check-stamp.mjs": "4ad582b703d2a111461a6eceecbb65724c97232035ec6ef3c0db431fababccd8",
+		"site-info.mjs": "5aa17ff543d35fe6fcd003190842cd5b627baa95a1c62b07a78ef9ee7cbc6eab",
+		"with-theme.js": "23df9e023f0161761764790320c21173fd3403031d67c50ff40be02d461fc2c0"
+	}
+}
