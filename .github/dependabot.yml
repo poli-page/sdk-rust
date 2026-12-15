@@ -1,39 +1,49 @@
+# Dependabot: bump only when forced, by the smallest step (same policy as
+# poli-page/poli-page .github/dependabot.yml, agreed 2026-12-15).
+#
+# - Version updates only for our own packages (`allow` below: the SDK, the API
+#   contract action). A newer third-party release alone opens nothing.
+# - Security updates still open for every dependency, at the lowest fixed
+#   version, grouped per ecosystem (`applies-to: security-updates`).
+# - End of support or a named need: add that dependency to the entry's `allow`
+#   with an `ignore` cap just above the target (e.g. `versions: ['>=3']`), let
+#   Dependabot open the PR, then remove both once it merges.
+# - Never `open-pull-requests-limit: 0`: it suppressed security PRs in
+#   poli-page/poli-page.
+
 version: 2
 updates:
   - package-ecosystem: cargo
-    directory: "/"
+    directory: /
     schedule:
       interval: weekly
-    groups:
-      security:
-        applies-to: security-updates
-        patterns: ["*"]
-      minor:
-        update-types: ["minor", "patch"]
-        patterns: ["*"]
-    open-pull-requests-limit: 5
-    # Dependabot proposes a release only once it is 3 days old: a hijacked
-    # package is usually caught and pulled within that window. Security
-    # updates are exempt and still arrive at once.
     cooldown:
       default-days: 3
-
+    allow:
+      - dependency-name: "*poli-page*"
+      - dependency-name: "*poli_page*"
+      - dependency-name: "*PoliPage*"
+      - dependency-name: "page.poli*"
+    groups:
+      security-cargo:
+        applies-to: security-updates
+        patterns:
+          - "*"
   - package-ecosystem: github-actions
-    directory: "/"
+    directory: /
     schedule:
-      # Daily: a new API contract version (poli-page/api-contract) arrives as a PR at once.
       interval: daily
-    # Hold other action bumps 3 days after their release; a new contract
-    # version arrives at once.
     cooldown:
       default-days: 3
       exclude:
-        - "poli-page/api-contract"
+        - poli-page/api-contract
+    allow:
+      - dependency-name: "poli-page/*"
     groups:
-      # The API contract gets PRs of its own: a contract bump shows what the
-      # API change breaks, never mixed with other action bumps.
       api-contract:
-        patterns: ["poli-page/api-contract"]
-      actions:
-        patterns: ["*"]
-        exclude-patterns: ["poli-page/api-contract"]
+        patterns:
+          - poli-page/api-contract
+      security-github-actions:
+        applies-to: security-updates
+        patterns:
+          - "*"
