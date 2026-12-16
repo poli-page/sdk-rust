@@ -48,7 +48,7 @@ dep versions that have silently bumped past 1.93 and mask the regression.
 
 CI also runs `tests/contract.rs` against the
 [Poli Page API contract](https://github.com/poli-page/api-contract), pinned by
-commit in `.github/workflows/ci.yml`: every SDK case of `contract.json` runs
+commit in `api-contract.pin`: every SDK case of `contract.json` runs
 as its own test, named by the case id, against a local mock server. Without
 `POLI_CONTRACT` the suite is skipped locally (and fails when `CI` is set). To
 run it, download that version's `contract.json` and run:

@@ -10,7 +10,7 @@ of the API contract, a new SDK feature and a raise of the minimum supported
 Rust version (MSRV) are each a minor. The SDK may skip minors when it has
 nothing to ship for one. Both the Release workflow and `scripts/release.sh`
 refuse a tag whose major.minor differs from the contract version pinned in
-`.github/workflows/ci.yml` (`scripts/check-contract-version.sh`).
+`api-contract.pin` (`scripts/check-contract-version.sh`).
 
 ## Steps
 

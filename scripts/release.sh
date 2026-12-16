@@ -90,8 +90,8 @@ ok "cargo doc --no-deps --all-features (RUSTDOCFLAGS=-D warnings)"
 
 # tests/contract.rs runs the API contract cases. Use the contract version CI
 # pins, unless POLI_CONTRACT already names a contract.json.
-contract_sha=$(sed -n 's|.*uses: poli-page/api-contract@\([0-9a-f]\{40\}\).*|\1|p' .github/workflows/ci.yml | head -n 1)
-[[ -n "$contract_sha" ]] || die "No poli-page/api-contract pin found in .github/workflows/ci.yml"
+contract_sha=$(sed -n '1s/^\([0-9a-f]\{40\}\) v[0-9][0-9A-Za-z.-]*$/\1/p' api-contract.pin 2>/dev/null || true)
+[[ -n "$contract_sha" ]] || die "api-contract.pin: the first line must be '<40-hex commit> vX.Y.Z'"
 if [[ -z "${POLI_CONTRACT:-}" ]]; then
     POLI_CONTRACT="$(mktemp -d)/contract.json"
     curl -fsSL "https://raw.githubusercontent.com/poli-page/api-contract/$contract_sha/contract.json" -o "$POLI_CONTRACT" \
