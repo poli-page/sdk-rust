@@ -8,6 +8,14 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 
 ## [Unreleased]
 
+### Changed
+
+- CI, the integration tests and the Release workflow run the API contract
+  v0.24.0. Its new routes (`POST /v1/preview`, `POST /v1/projects/:project/uploads`) and the
+  new publish error codes (`PROJECT_TOO_LARGE`, `UPLOAD_NOT_FOUND`,
+  `UPLOAD_CHECKSUM_MISMATCH`, `UPLOAD_FILE_MISSING`) belong to project
+  publishing, which this SDK does not expose; no case of the contract changed.
+
 ## [0.19.0] - 2026-12-05
 
 ### Added
