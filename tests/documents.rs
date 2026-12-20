@@ -121,6 +121,48 @@ async fn get_encodes_special_characters_in_id() {
     assert_eq!(doc.document_id, "doc_abc123");
 }
 
+#[tokio::test]
+async fn get_reads_delete_after_and_storage_as_sent() {
+    // (case, fields added to the wire, expected delete_after, expected storage)
+    let cases = [
+        (
+            "ephemeral with a deletion date",
+            json!({ "deleteAfter": "2026-12-27T10:00:00.000Z", "storage": "ephemeral" }),
+            Some("2026-12-27T10:00:00.000Z"),
+            "ephemeral",
+        ),
+        (
+            "permanent with a null deletion date",
+            json!({ "deleteAfter": null, "storage": "permanent" }),
+            None,
+            "permanent",
+        ),
+        (
+            "an unknown storage value is kept as is",
+            json!({ "deleteAfter": null, "storage": "archived" }),
+            None,
+            "archived",
+        ),
+        ("an API that sends neither field", json!({}), None, ""),
+    ];
+    for (case, fields, want_delete_after, want_storage) in cases {
+        let server = MockServer::start().await;
+        let mut wire = descriptor_wire(&format!("{}/x.pdf", server.uri()));
+        for (key, value) in fields.as_object().expect("object") {
+            wire[key] = value.clone();
+        }
+        Mock::given(method("GET"))
+            .and(path("/v1/documents/doc_abc123"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(wire))
+            .mount(&server)
+            .await;
+        let client = build_client(server.uri()).await;
+        let doc = client.documents.get("doc_abc123").await.expect(case);
+        assert_eq!(doc.delete_after.as_deref(), want_delete_after, "{case}");
+        assert_eq!(doc.storage, want_storage, "{case}");
+    }
+}
+
 // =============================================================================
 // documents.preview
 // =============================================================================

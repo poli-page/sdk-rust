@@ -67,6 +67,18 @@ pub struct DocumentDescriptor {
     pub presigned_pdf_url: String,
     /// Expiry timestamp for `presigned_pdf_url` (ISO 8601, not parsed).
     pub expires_at: String,
+    /// When the API deletes the stored document (ISO 8601, not parsed).
+    /// `None` for a permanent document, or from an API that sends no such
+    /// field. The SDK never compares it with its own clock: a document that
+    /// is gone comes back as the API's `410 DOCUMENT_GONE`.
+    #[serde(default)]
+    pub delete_after: Option<String>,
+    /// How the document is stored: `"ephemeral"` (deleted at
+    /// [`Self::delete_after`]) or `"permanent"`. An open set: any value the
+    /// API returns is passed through unchanged. Empty when the API sent no
+    /// such field.
+    #[serde(default)]
+    pub storage: String,
 
     /// Back-reference to the parent client so [`Self::download_pdf`] can reuse
     /// its `reqwest::Client` (and the connection pool). Skipped by serde so
