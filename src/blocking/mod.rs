@@ -30,7 +30,7 @@ pub use fs::{render_to_file, BlockingPdfReader};
 /// Synchronous Poli Page client. Cheap to clone — internally an
 /// `Arc<tokio::runtime::Runtime>` plus the same shared async state.
 #[derive(Clone)]
-#[must_use = "a PoliPage client is only useful through its `render` or `documents` namespaces"]
+#[must_use = "a PoliPage client is only useful through its `render`, `documents` or `auth` namespaces"]
 pub struct PoliPage {
     // Held so cloning the client keeps the runtime alive; render and
     // documents hold their own Arc clones to use it.

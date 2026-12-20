@@ -401,7 +401,7 @@ The second-hop presigned-URL fetch (for `render.pdf` / `render.pdf_stream` / `Do
 
 ## Type system
 
-`RenderInput` is a struct and the only input of `render.pdf`, `render.pdf_stream`, `render.document` and `render_to_file`:
+`RenderInput` is a struct and the only input of `render.pdf`, `render.pdf_stream`, `render.document`, `render.preview` and `render_to_file`:
 
 ```rust,ignore
 pub struct RenderInput {

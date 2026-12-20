@@ -2,9 +2,7 @@
 
 use std::sync::Arc;
 
-use http::Method;
-
-use crate::client::{ClientInner, HttpAttempt};
+use crate::client::ClientInner;
 use crate::internal::constants::PATH_ME;
 use crate::{Error, WhoAmI};
 
@@ -53,14 +51,6 @@ impl Auth {
     /// # Ok(()) }
     /// ```
     pub async fn whoami(&self) -> Result<WhoAmI, Error> {
-        let attempt = HttpAttempt {
-            method: Method::GET,
-            path: PATH_ME,
-            body: None,
-            idempotency_key: None,
-            timeout: None,
-        };
-        let resp = self.inner.execute(attempt).await?;
-        self.inner.decode_json(&resp, "response body")
+        crate::documents::execute_get_json(&self.inner, PATH_ME).await
     }
 }

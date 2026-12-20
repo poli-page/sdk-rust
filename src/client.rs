@@ -667,7 +667,7 @@ fn fire_response_hook(hook: Option<&ResponseHook>, event: &ResponseEvent) {
 /// # Ok(()) }
 /// ```
 #[derive(Debug, Clone)]
-#[must_use = "a PoliPage client is only useful through its `render` or `documents` namespaces"]
+#[must_use = "a PoliPage client is only useful through its `render`, `documents` or `auth` namespaces"]
 pub struct PoliPage {
     /// The `render` namespace — `pdf`, `pdf_stream`, `document`, `preview`.
     pub render: Render,

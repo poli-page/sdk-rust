@@ -407,7 +407,7 @@ struct ThumbnailsResponse {
 
 /// GET a path and deserialise the JSON response. Crate-private — namespace
 /// methods use this for the standard "GET, then parse" pattern.
-async fn execute_get_json<T>(inner: &Arc<ClientInner>, path: &str) -> Result<T, Error>
+pub(crate) async fn execute_get_json<T>(inner: &Arc<ClientInner>, path: &str) -> Result<T, Error>
 where
     T: serde::de::DeserializeOwned,
 {
