@@ -13,6 +13,12 @@ use std::time::Duration;
 // API paths
 pub(crate) const PATH_RENDER: &str = "/v1/render";
 
+/// The paginated HTML preview of a template: `POST`, same body as the render.
+pub(crate) const PATH_PREVIEW: &str = "/v1/preview";
+
+/// The identity of the calling credential: `GET`.
+pub(crate) const PATH_ME: &str = "/v1/me";
+
 /// Prefix for per-document endpoints — append `{id}` (URL-encoded) and
 /// optionally `/preview` or `/thumbnails`.
 pub(crate) const PATH_DOCUMENTS: &str = "/v1/documents";

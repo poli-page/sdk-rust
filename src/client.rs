@@ -16,6 +16,7 @@ use http::{HeaderMap, Method};
 use tracing::{debug, warn};
 use url::Url;
 
+use crate::auth::Auth;
 use crate::documents::Documents;
 use crate::internal::constants::{
     DEFAULT_BASE_URL, DEFAULT_MAX_RETRIES, DEFAULT_RETRY_DELAY, DEFAULT_TIMEOUT, HEADER_REQUEST_ID,
@@ -666,12 +667,14 @@ fn fire_response_hook(hook: Option<&ResponseHook>, event: &ResponseEvent) {
 /// # Ok(()) }
 /// ```
 #[derive(Debug, Clone)]
-#[must_use = "a PoliPage client is only useful through its `render` or `documents` namespaces"]
+#[must_use = "a PoliPage client is only useful through its `render`, `documents` or `auth` namespaces"]
 pub struct PoliPage {
-    /// The `render` namespace — `pdf`, `pdf_stream`, `document`.
+    /// The `render` namespace — `pdf`, `pdf_stream`, `document`, `preview`.
     pub render: Render,
     /// The `documents` namespace — `get`, `preview`, `thumbnails`, `delete`.
     pub documents: Documents,
+    /// The `auth` namespace — `whoami`.
+    pub auth: Auth,
     // Held so future namespaces can spawn from the same `Arc` without
     // re-wiring the builder.
     inner: Arc<ClientInner>,
@@ -940,6 +943,7 @@ impl PoliPageBuilder {
         Ok(PoliPage {
             render: Render::new(Arc::clone(&inner)),
             documents: Documents::new(Arc::clone(&inner)),
+            auth: Auth::new(Arc::clone(&inner)),
             inner,
         })
     }

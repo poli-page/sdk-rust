@@ -146,6 +146,29 @@ fn mock_server() -> (MockServer, tokio::runtime::Runtime) {
             )
             .mount(&server)
             .await;
+        Mock::given(method("POST"))
+            .and(path("/v1/preview"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-type", "text/html; charset=utf-8")
+                    .insert_header("x-document-page-count", "3")
+                    .set_body_string("<p>draft</p>"),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/v1/me"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "auth": {
+                    "mode": "api-key", "keyType": "standard", "environment": "sandbox",
+                    "role": null, "expiresAt": null, "projects": null, "serviceAccount": null
+                },
+                "key": null,
+                "org": null,
+                "user": null
+            })))
+            .mount(&server)
+            .await;
         server
     });
     (server, rt)
@@ -448,4 +471,18 @@ fn blocking_render_to_file_writes_through_a_symlink_and_keeps_the_mode() {
     let mode = std::fs::metadata(&real).unwrap().permissions().mode() & 0o7777;
     assert_eq!(mode, 0o640);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+}
+
+#[test]
+fn blocking_render_preview_and_auth_whoami_round_trip() {
+    let (server, _rt) = mock_server();
+    let client = client(server.uri());
+
+    let preview = client.render.preview(input()).expect("preview");
+    assert_eq!(preview.html, "<p>draft</p>");
+    assert_eq!(preview.page_count, 3);
+
+    let me = client.auth.whoami().expect("whoami");
+    assert_eq!(me.auth.mode, "api-key");
+    assert!(me.key.is_none());
 }

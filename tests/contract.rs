@@ -28,7 +28,7 @@ use futures_util::StreamExt;
 use libtest_mimic::{Arguments, Failed, Trial};
 use poli_page::{
     DocumentDescriptor, DocumentProofResult, Error, Orientation, PageFormat, PoliPage, RenderInput,
-    RenderMetadata, Thumbnail, ThumbnailFormat, ThumbnailOptions, VerifyResult,
+    RenderMetadata, Thumbnail, ThumbnailFormat, ThumbnailOptions, VerifyResult, WhoAmI,
 };
 use regex::Regex;
 use serde::Deserialize;
@@ -54,13 +54,14 @@ const CASE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The normalization ids this file applies; each must be listed in the
 /// contract's policy.
-const NORMALIZATIONS_USED: [&str; 10] = [
+const NORMALIZATIONS_USED: [&str; 11] = [
     "N-STATUS-NULL",
     "N-REQID-NULL",
     "N-BYTES",
     "N-DELETE-NULL",
     "N-THUMBS-ARRAY",
     "N-PREVIEW",
+    "N-IDENTITY",
     "N-DESCRIPTOR",
     "N-PROOF",
     "N-VERIFY",
@@ -605,6 +606,39 @@ fn verify_value(r: &VerifyResult) -> Value {
     json!({ "matches": matches })
 }
 
+/// N-IDENTITY: `{ auth, key, org }` with the fields of sdk-specification.md §7.9.
+fn identity_value(me: &WhoAmI) -> Value {
+    json!({
+        "auth": {
+            "mode": me.auth.mode,
+            "keyType": me.auth.key_type,
+            "environment": me.auth.environment,
+            "role": me.auth.role,
+            "expiresAt": me.auth.expires_at,
+            "projects": me.auth.projects,
+            "serviceAccount": me.auth.service_account.as_ref().map(|a| json!({
+                "id": a.id,
+                "name": a.name,
+            })),
+        },
+        "key": me.key.as_ref().map(|k| json!({
+            "id": k.id,
+            "name": k.name,
+            "prefix": k.prefix,
+            "preview": k.preview,
+            "createdAt": k.created_at,
+            "lastUsedAt": k.last_used_at,
+        })),
+        "org": me.org.as_ref().map(|o| json!({
+            "id": o.id,
+            "slug": o.slug,
+            "name": o.name,
+            "tier": o.tier,
+            "lifecycleStatus": o.lifecycle_status,
+        })),
+    })
+}
+
 /// N-THUMBS-ARRAY: the SDK already returns the unwrapped array.
 fn thumbnail_value(t: &Thumbnail) -> Value {
     json!({
@@ -751,6 +785,17 @@ async fn invoke(client: &PoliPage, call: &SdkCall) -> Result<Result<Value, Error
             .preview(&str_arg(args)?)
             .await
             .map(|p| json!({ "html": p.html, "pageCount": p.page_count })),
+        // N-PREVIEW
+        "render.preview" => {
+            let input = render_input(args.first())?;
+            client
+                .render
+                .preview(input)
+                .await
+                .map(|p| json!({ "html": p.html, "pageCount": p.page_count }))
+        }
+        // N-IDENTITY
+        "auth.whoami" => client.auth.whoami().await.map(|me| identity_value(&me)),
         "documents.thumbnails" => {
             let options = thumbnail_options(args.get(1))?;
             client

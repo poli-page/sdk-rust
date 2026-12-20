@@ -25,7 +25,7 @@ let pdf = client.render.pdf(RenderInput {
 
 There is no version to pick. A render uses the project's copy published in the API key's environment: a `pp_sandbox_…` key renders what is published in `sandbox`. To render your own templates, publish the project to the key's environment.
 
-The API has no preview of a template and no inline-HTML rendering. To try a template or raw HTML without an API key, use the playground at [play.poli.page](https://play.poli.page). `documents.preview(id)` still returns the stored HTML of a document you already rendered.
+The API has no inline-HTML rendering. To preview a template as paginated HTML without storing a document or a PDF, call `client.render.preview(input)`: it takes the same `RenderInput` as `render.document` and returns a `DocumentPreviewResult` (`html`, `page_count`). To try raw HTML without an API key, use the playground at [play.poli.page](https://play.poli.page). `documents.preview(id)` still returns the stored HTML of a document you already rendered.
 
 ## Example
 

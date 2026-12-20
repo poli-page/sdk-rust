@@ -19,7 +19,7 @@ use tokio::runtime::Runtime;
 use crate::Error;
 use crate::{
     DocumentDescriptor, DocumentPreviewResult, DocumentProofResult, RenderInput, Thumbnail,
-    ThumbnailOptions, VerifyResult,
+    ThumbnailOptions, VerifyResult, WhoAmI,
 };
 use crate::{RequestEvent, ResponseEvent, RetryEvent};
 
@@ -30,7 +30,7 @@ pub use fs::{render_to_file, BlockingPdfReader};
 /// Synchronous Poli Page client. Cheap to clone — internally an
 /// `Arc<tokio::runtime::Runtime>` plus the same shared async state.
 #[derive(Clone)]
-#[must_use = "a PoliPage client is only useful through its `render` or `documents` namespaces"]
+#[must_use = "a PoliPage client is only useful through its `render`, `documents` or `auth` namespaces"]
 pub struct PoliPage {
     // Held so cloning the client keeps the runtime alive; render and
     // documents hold their own Arc clones to use it.
@@ -40,6 +40,8 @@ pub struct PoliPage {
     pub render: Render,
     /// The `documents` namespace.
     pub documents: Documents,
+    /// The `auth` namespace.
+    pub auth: Auth,
 }
 
 impl std::fmt::Debug for PoliPage {
@@ -217,10 +219,15 @@ impl PoliPageBuilder {
             runtime: Arc::clone(&runtime),
             inner: async_client.documents.clone(),
         };
+        let auth = Auth {
+            runtime: Arc::clone(&runtime),
+            inner: async_client.auth.clone(),
+        };
         Ok(PoliPage {
             runtime,
             render,
             documents,
+            auth,
         })
     }
 }
@@ -261,6 +268,32 @@ impl Render {
     /// with any sync HTTP client.
     pub fn document(&self, input: RenderInput) -> Result<DocumentDescriptor, Error> {
         self.runtime.block_on(self.inner.document(input))
+    }
+
+    /// Sync counterpart of [`crate::Render::preview`].
+    pub fn preview(&self, input: RenderInput) -> Result<DocumentPreviewResult, Error> {
+        self.runtime.block_on(self.inner.preview(input))
+    }
+}
+
+/// The sync `client.auth` namespace.
+#[derive(Clone)]
+#[must_use = "an Auth handle is only useful when one of its methods is called"]
+pub struct Auth {
+    pub(crate) runtime: Arc<Runtime>,
+    pub(crate) inner: crate::Auth,
+}
+
+impl std::fmt::Debug for Auth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("blocking::Auth").finish_non_exhaustive()
+    }
+}
+
+impl Auth {
+    /// Sync counterpart of [`crate::Auth::whoami`].
+    pub fn whoami(&self) -> Result<WhoAmI, Error> {
+        self.runtime.block_on(self.inner.whoami())
     }
 }
 

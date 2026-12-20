@@ -11,7 +11,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncReadExt;
 
-use crate::client::{auto_idempotency_key, ClientInner, HttpAttempt};
+use crate::client::{auto_idempotency_key, ClientInner, HttpAttempt, ParsedResponse};
 use crate::internal::constants::{
     HEADER_DOCUMENT_PAGE_COUNT, PATH_DOCUMENTS, PATH_INTEGRITY_VERIFY,
 };
@@ -34,6 +34,27 @@ impl std::fmt::Debug for Documents {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Documents").finish_non_exhaustive()
     }
+}
+
+/// Build a [`DocumentPreviewResult`] from a `text/html` answer plus its
+/// `X-Document-Page-Count` header. Shared by `documents.preview` and
+/// `render.preview`; `operation` names the caller in the error message.
+pub(crate) fn preview_from_response(
+    resp: &ParsedResponse,
+    operation: &str,
+) -> Result<DocumentPreviewResult, Error> {
+    let html = String::from_utf8(resp.body.to_vec()).map_err(|e| Error::Internal {
+        message: format!("{operation} body was not valid UTF-8: {e}"),
+        status: Some(resp.status),
+    })?;
+    // NaN-tolerant: missing/unparseable header → 0 (Node behavior).
+    let page_count = resp
+        .headers
+        .get(HEADER_DOCUMENT_PAGE_COUNT)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.parse::<u32>().ok())
+        .unwrap_or(0);
+    Ok(DocumentPreviewResult { html, page_count })
 }
 
 impl Documents {
@@ -103,18 +124,7 @@ impl Documents {
             timeout: None,
         };
         let resp = self.inner.execute(attempt).await?;
-        let html = String::from_utf8(resp.body.to_vec()).map_err(|e| Error::Internal {
-            message: format!("documents.preview body was not valid UTF-8: {e}"),
-            status: Some(resp.status),
-        })?;
-        // NaN-tolerant: missing/unparseable header → 0 (Node behavior).
-        let page_count = resp
-            .headers
-            .get(HEADER_DOCUMENT_PAGE_COUNT)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.parse::<u32>().ok())
-            .unwrap_or(0);
-        Ok(DocumentPreviewResult { html, page_count })
+        preview_from_response(&resp, "documents.preview")
     }
 
     /// Generate page thumbnails for a stored document. Spec §6.3.
@@ -397,7 +407,7 @@ struct ThumbnailsResponse {
 
 /// GET a path and deserialise the JSON response. Crate-private — namespace
 /// methods use this for the standard "GET, then parse" pattern.
-async fn execute_get_json<T>(inner: &Arc<ClientInner>, path: &str) -> Result<T, Error>
+pub(crate) async fn execute_get_json<T>(inner: &Arc<ClientInner>, path: &str) -> Result<T, Error>
 where
     T: serde::de::DeserializeOwned,
 {

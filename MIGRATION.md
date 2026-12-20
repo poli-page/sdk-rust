@@ -207,7 +207,7 @@ The SDK still sends the key as-is and never checks it. A full key matches:
 | `ProjectModeInput { project, template, version, data, .. }` | `RenderInput { project, template, data, .. }`; drop `version` |
 | `RenderInput` enum (`Project` / `Inline`) and its `From` impls | `RenderInput` is the struct above |
 | `InlineModeInput` | Removed. Try raw HTML in the playground, <https://play.poli.page> |
-| `client.render.preview(input)` → `PreviewResult` | Removed (async and `blocking`). Use the playground for a template preview; `documents.preview(id)` stays for a stored document |
+| `client.render.preview(input)` → `PreviewResult` | Removed (async and `blocking`). `render.preview` was re-added after 0.10.0 and returns `DocumentPreviewResult` (`html`, `page_count`), not `PreviewResult`; `documents.preview(id)` stays for a stored document |
 | `DocumentDescriptor::version` | Removed |
 | `DocumentDescriptor::environment: Environment` | `String`: any environment name, e.g. `"staging"` |
 | `Environment` enum | Removed; compare the string |
