@@ -1450,3 +1450,94 @@ async fn render_document_passes_any_environment_name_through() {
         .expect("document");
     assert_eq!(doc.environment, "staging");
 }
+
+// =============================================================================
+// render.preview
+// =============================================================================
+
+#[tokio::test]
+async fn preview_posts_to_v1_preview_and_returns_html_and_page_count() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/preview"))
+        .and(header("authorization", "Bearer pp_sandbox_x"))
+        .and(header("content-type", "application/json"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/html; charset=utf-8")
+                .insert_header("x-document-page-count", "2")
+                .set_body_string("<p>one</p><p>two</p>"),
+        )
+        .mount(&server)
+        .await;
+
+    let client = build_client(server.uri()).await;
+    let preview = client
+        .render
+        .preview(RenderInput {
+            project: "billing".into(),
+            template: "invoice".into(),
+            data: json!({ "invoiceNumber": "INV-001" }),
+            ..Default::default()
+        })
+        .await
+        .expect("preview");
+
+    assert_eq!(preview.html, "<p>one</p><p>two</p>");
+    assert_eq!(preview.page_count, 2);
+    let requests = server.received_requests().await.expect("recorded");
+    let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
+    assert_eq!(
+        body,
+        json!({
+            "project": "billing",
+            "template": "invoice",
+            "data": { "invoiceNumber": "INV-001" }
+        })
+    );
+    assert!(
+        requests[0].headers.contains_key("idempotency-key"),
+        "preview sends an auto idempotency key like render.document"
+    );
+}
+
+#[tokio::test]
+async fn preview_defaults_page_count_to_zero_when_header_missing() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/preview"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("<p>x</p>"))
+        .mount(&server)
+        .await;
+
+    let client = build_client(server.uri()).await;
+    let preview = client
+        .render
+        .preview(project_input())
+        .await
+        .expect("preview");
+    assert_eq!(preview.page_count, 0);
+}
+
+#[tokio::test]
+async fn preview_surfaces_the_api_error_code() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/preview"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(json!({
+            "error": "PROJECT_NOT_IN_ENVIRONMENT",
+            "detail": "not published",
+            "requestId": "req_1"
+        })))
+        .mount(&server)
+        .await;
+
+    let client = build_client(server.uri()).await;
+    let err = client
+        .render
+        .preview(project_input())
+        .await
+        .expect_err("404");
+    assert_eq!(err.code(), "PROJECT_NOT_IN_ENVIRONMENT");
+    assert_eq!(err.status(), Some(404));
+}

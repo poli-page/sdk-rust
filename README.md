@@ -267,6 +267,8 @@ Standard and service keys share this one format. A render uses the project's cop
 | `client.render.pdf(input)` | `Result<Bytes, Error>` | Render a PDF, return bytes |
 | `client.render.pdf_stream(input)` | `Result<impl Stream<Item = Result<Bytes, Error>>, Error>` | Render and stream the response |
 | `client.render.document(input)` | `Result<DocumentDescriptor, Error>` | Render and return descriptor (skip auto-download) |
+| `client.render.preview(input)` | `Result<DocumentPreviewResult, Error>` | Paginated HTML preview of a template (`POST /v1/preview`); nothing is stored |
+| `client.auth.whoami()` | `Result<WhoAmI, Error>` | The identity of your key: how it authenticated, the key (never its secret) and the organization |
 | `client.documents.get(id)` | `Result<DocumentDescriptor, Error>` | Retrieve a stored document |
 | `client.documents.preview(id)` | `Result<DocumentPreviewResult, Error>` | Stored document's paginated HTML |
 | `client.documents.thumbnails(id, options)` | `Result<Vec<Thumbnail>, Error>` | Page thumbnails (JPEG/WebP/PNG, base64); `options` is `Option<ThumbnailOptions>` |

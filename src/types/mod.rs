@@ -70,12 +70,14 @@ macro_rules! open_string_enum {
 }
 
 pub mod document;
+pub mod identity;
 pub mod input;
 pub mod integrity;
 pub mod page_format;
 pub mod thumbnail;
 
 pub use document::{DocumentDescriptor, DocumentPreviewResult};
+pub use identity::{WhoAmI, WhoAmIAuth, WhoAmIKey, WhoAmIOrg, WhoAmIServiceAccount};
 pub use input::{MetadataValue, RenderInput, RenderMetadata};
 pub use integrity::{
     DocumentProof, DocumentProofDocument, DocumentProofHashes, DocumentProofResult, IntegrityMatch,

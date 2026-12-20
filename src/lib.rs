@@ -28,6 +28,7 @@
 //!
 //! See [`PoliPage`] for the entry-point client.
 
+pub mod auth;
 pub mod client;
 pub mod documents;
 pub mod error;
@@ -40,6 +41,7 @@ pub mod types;
 #[cfg_attr(docsrs, doc(cfg(feature = "blocking")))]
 pub mod blocking;
 
+pub use auth::Auth;
 pub use client::{PoliPage, PoliPageBuilder};
 pub use documents::Documents;
 pub use error::{error_codes, Error, ErrorPayload};
@@ -50,7 +52,7 @@ pub use types::{
     DocumentDescriptor, DocumentPreviewResult, DocumentProof, DocumentProofDocument,
     DocumentProofHashes, DocumentProofResult, IntegrityMatch, MetadataValue, Orientation,
     PageFormat, RenderInput, RenderMetadata, Thumbnail, ThumbnailFormat, ThumbnailOptions,
-    VerifyResult,
+    VerifyResult, WhoAmI, WhoAmIAuth, WhoAmIKey, WhoAmIOrg, WhoAmIServiceAccount,
 };
 
 pub(crate) mod internal;

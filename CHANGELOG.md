@@ -8,13 +8,20 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 
 ## [Unreleased]
 
+### Added
+
+- `client.render.preview(input)` (POST `/v1/preview`) returns the paginated HTML of a template and its page count as a `DocumentPreviewResult`, with the same input, auto idempotency key and errors as `render.document`. Nothing is stored. The blocking client has it too.
+- `client.auth.whoami()` (GET `/v1/me`) returns `WhoAmI { auth, key, org }`: how the credential authenticated, the API key (never its secret) and the organization. New types `WhoAmI`, `WhoAmIAuth`, `WhoAmIKey`, `WhoAmIOrg` and `WhoAmIServiceAccount`, all `#[non_exhaustive]`; `mode`, `key_type`, `role` and `tier` are plain strings, so a value the API adds comes back unchanged. The API's `user` field is not exposed. The new `Auth` namespace has a blocking twin, `blocking::Auth`.
+
 ### Changed
 
 - CI, the integration tests and the Release workflow run the API contract
-  v0.24.0. Its new routes (`POST /v1/preview`, `POST /v1/projects/:project/uploads`) and the
-  new publish error codes (`PROJECT_TOO_LARGE`, `UPLOAD_NOT_FOUND`,
+  v0.25.0, which adds the `render.preview` and `auth.whoami` cases (see Added)
+  and no error code. The v0.24.0 routes (`POST /v1/preview` is now
+  `render.preview`; `POST /v1/projects/:project/uploads` is not exposed) and its
+  publish error codes (`PROJECT_TOO_LARGE`, `UPLOAD_NOT_FOUND`,
   `UPLOAD_CHECKSUM_MISMATCH`, `UPLOAD_FILE_MISSING`) belong to project
-  publishing, which this SDK does not expose; no case of the contract changed.
+  publishing, which this SDK does not expose.
 
 ## [0.19.0] - 2026-12-05
 

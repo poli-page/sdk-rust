@@ -1,4 +1,4 @@
-//! The `render` namespace — `client.render.{pdf, pdf_stream, document}`.
+//! The `render` namespace — `client.render.{pdf, pdf_stream, document, preview}`.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -7,8 +7,10 @@ use bytes::Bytes;
 use http::Method;
 
 use crate::client::{auto_idempotency_key, ClientInner, HttpAttempt, PdfByteStream};
+use crate::documents::preview_from_response;
+use crate::internal::constants::PATH_PREVIEW;
 use crate::types::document::attach_client;
-use crate::{DocumentDescriptor, Error, RenderInput};
+use crate::{DocumentDescriptor, DocumentPreviewResult, Error, RenderInput};
 
 /// The `client.render` namespace. Cheap to clone — internally an
 /// `Arc<ClientInner>`.
@@ -189,6 +191,55 @@ impl Render {
         )
         .await?;
         Ok(attach_client(raw, Arc::clone(&self.inner)))
+    }
+
+    /// Render a paginated HTML preview of a template, without storing a
+    /// document or a PDF. POSTs to `/v1/preview` with the same body as
+    /// [`Self::document`] and returns the `text/html` answer with its
+    /// `X-Document-Page-Count` header as a [`DocumentPreviewResult`]
+    /// (`page_count` is `0` when the header is missing or unparseable).
+    ///
+    /// # Errors
+    ///
+    /// The same `Error::*` shape as [`Self::document`], with the same retry
+    /// rules: `MISSING_DATA`, `PROJECT_REQUIRED_FOR_DOCUMENT` and
+    /// `ENVIRONMENT_MISMATCH` (400), `PROJECT_NOT_IN_ENVIRONMENT` (404),
+    /// `RATE_LIMIT_EXCEEDED` (429, retried).
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// use poli_page::{PoliPage, RenderInput};
+    /// use serde_json::json;
+    ///
+    /// # async fn run() -> Result<(), Box<dyn std::error::Error>> {
+    /// let client = PoliPage::new("pp_sandbox_...")?;
+    /// let preview = client.render.preview(RenderInput {
+    ///     project: "billing".into(),
+    ///     template: "invoice".into(),
+    ///     data: json!({ "invoiceNumber": "INV-001" }),
+    ///     ..Default::default()
+    /// }).await?;
+    /// println!("{} pages: {}", preview.page_count, preview.html.len());
+    /// # Ok(()) }
+    /// ```
+    pub async fn preview(&self, input: RenderInput) -> Result<DocumentPreviewResult, Error> {
+        let idempotency_key = input
+            .idempotency_key
+            .clone()
+            .unwrap_or_else(auto_idempotency_key);
+        let body = serde_json::to_value(&input).map_err(|e| Error::InvalidOptions {
+            message: format!("could not serialize request body: {e}"),
+        })?;
+        let attempt = HttpAttempt {
+            method: Method::POST,
+            path: PATH_PREVIEW,
+            body: Some(&body),
+            idempotency_key: Some(&idempotency_key),
+            timeout: input.timeout,
+        };
+        let resp = self.inner.execute(attempt).await?;
+        preview_from_response(&resp, "render.preview")
     }
 }
 
