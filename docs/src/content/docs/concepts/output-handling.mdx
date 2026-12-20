@@ -51,6 +51,8 @@ let pdf = doc.download_pdf().await?;
 
 `presigned_pdf_url` has a 15-minute TTL. If it expires, call `client.documents.get(&document_id)` to refresh.
 
+`storage` says how the document is kept: `"ephemeral"` or `"permanent"` (any other value the API returns is passed through as is). An ephemeral document is deleted at `delete_after` (an ISO 8601 string; `None` for a permanent document), so an application that needs the PDF downloads it right after the render. The SDK does not compare `delete_after` with its own clock: once the document is gone, `documents.get` returns the API's `410 DOCUMENT_GONE` error.
+
 ## Example
 
 ```rust
