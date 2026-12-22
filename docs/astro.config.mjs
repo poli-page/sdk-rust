@@ -10,6 +10,7 @@ import {
   canonicalSlugs,
 } from './src/preset/index.js';
 import { withTheme } from './src/preset/theme/with-theme.js';
+import { rehypeInlineCodeBreaks } from './src/preset/theme/inline-code-breaks.js';
 
 // The preset lives at docs/src/preset/. It's vendored from the
 // sdk-docs-preset reference repo; see docs/src/preset/README.md.
@@ -52,7 +53,7 @@ export default defineConfig({
     },
   },
   markdown: {
-    processor: unified({ remarkPlugins: lint }),
+    processor: unified({ remarkPlugins: lint, rehypePlugins: [rehypeInlineCodeBreaks] }),
   },
   integrations: [
     starlight(
@@ -66,6 +67,11 @@ export default defineConfig({
       ),
     ),
     // After starlight(), so Starlight uses this mdx() instead of its own.
-    mdx({ optimize: true, gfm: true, remarkPlugins: lint }),
+    mdx({
+      optimize: true,
+      gfm: true,
+      remarkPlugins: lint,
+      rehypePlugins: [rehypeInlineCodeBreaks],
+    }),
   ],
 });
