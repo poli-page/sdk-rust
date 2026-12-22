@@ -49,6 +49,14 @@
 			},
 			{
 				"scope": [
+					"punctuation.section.embedded.poli"
+				],
+				"settings": {
+					"foreground": "#7ab0f0"
+				}
+			},
+			{
+				"scope": [
 					"entity.name.tag",
 					"support.class.component",
 					"support.type.property-name",
@@ -164,6 +172,14 @@
 				"scope": [
 					"keyword",
 					"storage"
+				],
+				"settings": {
+					"foreground": "#2a5ea8"
+				}
+			},
+			{
+				"scope": [
+					"punctuation.section.embedded.poli"
 				],
 				"settings": {
 					"foreground": "#2a5ea8"

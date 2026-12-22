@@ -1,0 +1,42 @@
+{
+	"name": "poli",
+	"scopeName": "source.poli.injection",
+	"injectTo": [
+		"text.html.basic"
+	],
+	"injectionSelector": "L:text.html.basic -comment",
+	"patterns": [
+		{
+			"include": "#directive"
+		},
+		{
+			"include": "#interpolation"
+		}
+	],
+	"repository": {
+		"directive": {
+			"match": "@(?:for|if|else[ \\t]+if|else|switch|case|default|let|empty)\\b",
+			"name": "keyword.control.poli"
+		},
+		"interpolation": {
+			"begin": "\\{\\{",
+			"end": "\\}\\}",
+			"beginCaptures": {
+				"0": {
+					"name": "punctuation.section.embedded.poli"
+				}
+			},
+			"endCaptures": {
+				"0": {
+					"name": "punctuation.section.embedded.poli"
+				}
+			},
+			"name": "meta.embedded.expression.poli",
+			"patterns": [
+				{
+					"include": "source.js#expression"
+				}
+			]
+		}
+	}
+}

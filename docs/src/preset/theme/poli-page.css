@@ -342,17 +342,22 @@ body {
 }
 
 @media screen and (min-width: 72rem) {
-	/* Starlight makes a table a scrolling block, which shrinks to its content. A
-	   table box cannot scroll, so where the contents column is in the row the cells
-	   and their inline code break an unbreakable word (`anywhere` counts in the
-	   min-content width; Starlight's `break-word` on `code` does not) and the table
-	   fits the column whatever it holds. Below 72 rem the block scrolls. */
+	/* Starlight makes a table a scrolling block, which shrinks to its content. Where the
+	   contents column is in the row the table fills the article instead, and a table
+	   wider than the column scrolls in its `.table-scroll` wrapper (inline-code-breaks.mjs).
+	   A cell's inline code and links, which hold the unbreakable words (URLs, paths),
+	   may break them (`anywhere` counts in the min-content width; Starlight's `break-word`
+	   on `code` does not); a chip with break points is one nowrap segment there, so
+	   its column widens to it. Only there: on a whole cell `anywhere` would drop a
+	   column of short words below their width and split them, so a table's prose
+	   words, in links too, must fit the column (build.test.ts checks every page at
+	   72 rem). Below 72 rem the table is the scrolling block itself. */
 	.sl-markdown-content table:not(:where(.not-content *)) {
 		display: table;
 		width: 100%;
 	}
 
-	.sl-markdown-content table:not(:where(.not-content *)) :is(th, td, code) {
+	.sl-markdown-content table:not(:where(.not-content *)) :is(code, a) {
 		overflow-wrap: anywhere;
 	}
 
@@ -413,6 +418,47 @@ body {
 .sl-markdown-content :not(pre) > code:not(:where(.not-content *)) {
 	border: 1px solid var(--role-line);
 	border-radius: 4px;
+}
+
+/* A chip with break points (inline-code-breaks.mjs) is an inline block: it moves whole
+   to the next line when it does not fit the end of this one, and only a chip wider
+   than the line, capped at the line's width, breaks, at the `<wbr>` between its
+   segments. A segment never splits. Not `nowrap` on the chip: it would also turn off
+   those breaks in some browsers. A chip in a table cell is one segment and widens its
+   column, so it stays inline there. */
+code[data-breaks] {
+	display: inline-block;
+	max-width: 100%;
+}
+
+/* An inline block does not take its link's underline: draw it on the chip's text. */
+a code[data-breaks] {
+	text-decoration: inherit;
+}
+
+:is(td, th) code[data-breaks] {
+	display: inline;
+	max-width: none;
+	/* Inline, the chip takes its link's underline: its own would be a second line. */
+	text-decoration: none;
+}
+
+code[data-breaks] .nobr {
+	white-space: nowrap;
+}
+
+/* A table wider than the article column scrolls here, not the page. */
+.table-scroll {
+	overflow-x: auto;
+}
+
+/* Starlight keeps a heading's code at the heading's size, and the mono font box
+   plus the chip's padding and border is taller than a heading's 1.2 line height:
+   a wrapped heading's chips would cover the line above. At 0.8em the chip is
+   1.04em + 2 px (the border), under the line for any heading over 12.5 px. */
+.sl-markdown-content :is(h1, h2, h3, h4, h5, h6) code:not(:where(.not-content *)) {
+	font-size: 0.8em;
+	padding-block: 0;
 }
 
 .sl-link-button {
