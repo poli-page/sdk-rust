@@ -24,6 +24,8 @@ For large PDFs or piping straight to an HTTP response or object store, use `pdf_
 
 <Code code={renderPdfStream} lang="rust" />
 
+The example imports `futures_core`: add it with `cargo add futures-core`. To call `stream.next().await` (`StreamExt`) instead of `poll_fn`, run `cargo add futures-util`; the `futures_core`, `poll_fn` and `Pin` imports are then not needed.
+
 The client's `timeout` bounds the stream as an idle timeout: the wait for the first byte and each gap between two chunks, not the total, so a large PDF read at your own pace is not cut off. Past it, the stream yields `DOWNLOAD_FAILED` (`Failed to download PDF: timeout`) and ends. `render.pdf` and `download_pdf()` bound the whole download instead.
 
 ## Write to file (`render_to_file`)

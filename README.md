@@ -147,7 +147,7 @@ pub async fn stream_invoice(client: &PoliPage) -> Result<usize, poli_page::Error
 }
 ```
 
-(Or `cargo add futures-util` and call `stream.next().await` if you'd rather not hand-roll `poll_fn`.)
+The example imports `futures_core`: add it with `cargo add futures-core`. To call `stream.next().await` (`StreamExt`) instead of `poll_fn`, run `cargo add futures-util`; the `futures_core`, `poll_fn` and `Pin` imports are then not needed.
 
 The client's `timeout` bounds the download as an idle timeout: the wait for the first byte and each gap between two chunks, not the total, so a large PDF read at your own pace is not cut off. `render.pdf` and `download_pdf()` bound the whole download instead. Past it, the error is `DOWNLOAD_FAILED` with `Failed to download PDF: timeout`.
 
