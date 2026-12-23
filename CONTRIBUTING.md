@@ -20,10 +20,14 @@ Every Phase-1+ commit in the history follows that pattern.
 The repo uses `rust-toolchain.toml` to pin the stable channel, so the
 right toolchain installs automatically the first time you `cargo` anything.
 
+Both `cargo test` commands below also run the API contract tests, which fail
+without `POLI_CONTRACT`: set it first (see
+[API contract tests](#api-contract-tests)).
+
 ```bash
 cargo fmt --all                                            # format
 cargo clippy --all-targets --all-features -- -D warnings   # lint
-cargo test --all-features                                  # unit + doctests + wiremock
+cargo test --all-features                                  # unit + doctests + wiremock + API contract
 cargo doc --no-deps --all-features                         # check the rustdoc
 ```
 

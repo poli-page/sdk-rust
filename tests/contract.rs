@@ -1086,10 +1086,10 @@ fn failing(name: &str, message: String) -> Trial {
 /// Why a case does not run in this SDK, from its `requires`; `None` when it
 /// runs.
 fn not_run_reason(
-    requires: Option<&str>,
+    requires: &Value,
     runs_cancellation: bool,
 ) -> Result<Option<&'static str>, String> {
-    match requires {
+    match typed::<Option<String>>(requires, "requires")?.as_deref() {
         None => Ok(None),
         Some("cancellation") if runs_cancellation => Ok(None),
         Some("cancellation") => Ok(Some(
@@ -1106,6 +1106,20 @@ fn not_run_reason(
 
 /// Case ids: those that must pass, or those that did.
 type Ids = BTreeSet<String>;
+
+/// The required ids a full run did not see pass. A filtered, listed or
+/// benchmark run leaves cases out on purpose, so none is missing from it.
+fn not_passed<'a>(
+    required: &'a Ids,
+    passed: &Ids,
+    args: &Arguments,
+    filtered_out: u64,
+) -> Vec<&'a String> {
+    if filtered_out > 0 || args.list || args.bench {
+        return Vec::new();
+    }
+    required.iter().filter(|id| !passed.contains(*id)).collect()
+}
 
 /// The tests, and the case ids that must all be in `passed` once they ran.
 fn trials(passed: &Arc<Mutex<Ids>>) -> (Vec<Trial>, Ids) {
@@ -1147,7 +1161,7 @@ fn trials(passed: &Arc<Mutex<Ids>>) -> (Vec<Trial>, Ids) {
             }
         }
         sdk_count += 1;
-        let not_run = not_run_reason(raw["requires"].as_str(), runs_cancellation);
+        let not_run = not_run_reason(&raw["requires"], runs_cancellation);
         if let Ok(Some(reason)) = not_run {
             trials.push(
                 Trial::test(&id, || Ok(()))
@@ -1195,6 +1209,14 @@ fn trials(passed: &Arc<Mutex<Ids>>) -> (Vec<Trial>, Ids) {
             Ok(())
         },
     ));
+    trials.push(Trial::test(
+        "api_contract::a_full_run_needs_every_required_id",
+        || full_run_needs_every_required_id().map_err(Failed::from),
+    ));
+    trials.push(Trial::test(
+        "api_contract::requires_decides_whether_a_case_runs",
+        || requires_decides_whether_a_case_runs().map_err(Failed::from),
+    ));
     let allowed = contract.policy.normalizations;
     trials.push(Trial::test(
         "api_contract::normalizations_are_allowed",
@@ -1221,6 +1243,60 @@ fn trials(passed: &Arc<Mutex<Ids>>) -> (Vec<Trial>, Ids) {
         move || to_payload_matches(policy).map_err(Failed::from),
     ));
     (trials, required)
+}
+
+/// `not_passed` only reports something once a required case is left out,
+/// which the suite as it is never does.
+fn full_run_needs_every_required_id() -> Result<(), String> {
+    let ids = |names: &[&str]| names.iter().map(|&n| n.to_owned()).collect::<Ids>();
+    let full = Arguments::default();
+    let list = Arguments {
+        list: true,
+        ..Arguments::default()
+    };
+    let bench = Arguments {
+        bench: true,
+        ..Arguments::default()
+    };
+    let required = ids(&["a", "b"]);
+    let table: [(&Arguments, u64, &[&str], &[&str]); 5] = [
+        (&full, 0, &["a"], &["b"]),
+        (&full, 0, &["a", "b"], &[]),
+        (&full, 1, &["a"], &[]),
+        (&list, 0, &[], &[]),
+        (&bench, 0, &[], &[]),
+    ];
+    for (row, (args, filtered_out, passed, want)) in table.into_iter().enumerate() {
+        let passed = ids(passed);
+        let got = not_passed(&required, &passed, args, filtered_out);
+        if got != want {
+            return Err(format!("row {row}: missing {got:?}, not {want:?}"));
+        }
+    }
+    Ok(())
+}
+
+fn requires_decides_whether_a_case_runs() -> Result<(), String> {
+    // (requires, rust runs cancellation, runs / left out / fails)
+    let table = [
+        (Value::Null, false, "runs"),
+        (json!("cancellation"), true, "runs"),
+        (json!("cancellation"), false, "left out"),
+        (json!("localProjectCheck"), false, "left out"),
+        (json!("telepathy"), false, "fails"),
+        (json!(["cancellation"]), false, "fails"),
+    ];
+    for (requires, runs_cancellation, want) in table {
+        let got = match not_run_reason(&requires, runs_cancellation) {
+            Ok(None) => "runs",
+            Ok(Some(_)) => "left out",
+            Err(_) => "fails",
+        };
+        if got != want {
+            return Err(format!("requires {requires}: {got}, not {want}"));
+        }
+    }
+    Ok(())
 }
 
 /// An error of each SDK code the policy names, built the way the SDK builds
@@ -1350,19 +1426,16 @@ fn main() {
     let passed = Arc::default();
     let (trials, required) = trials(&passed);
     let conclusion = libtest_mimic::run(&args, trials);
-    // A filtered, listed or benchmark run leaves cases out on purpose.
-    if conclusion.num_filtered_out == 0 && !args.list && !args.bench {
-        let passed = passed.lock().unwrap_or_else(PoisonError::into_inner);
-        let missing: Vec<&String> = required.difference(&passed).collect();
-        if !missing.is_empty() {
-            eprintln!(
-                "{} of the {} contract cases to run did not pass: {missing:?}",
-                missing.len(),
-                required.len()
-            );
-            // libtest's exit code for a failed run.
-            std::process::exit(101);
-        }
+    let passed = passed.lock().unwrap_or_else(PoisonError::into_inner);
+    let missing = not_passed(&required, &passed, &args, conclusion.num_filtered_out);
+    if !missing.is_empty() {
+        eprintln!(
+            "{} of the {} contract cases to run did not pass: {missing:?}",
+            missing.len(),
+            required.len()
+        );
+        // libtest's exit code for a failed run.
+        std::process::exit(101);
     }
     conclusion.exit();
 }
