@@ -26,7 +26,7 @@ For cross-language parity the enum exposes `is_auth_error()`, `is_rate_limit_err
 
 ## SDK-internal codes
 
-These originate inside the SDK before any HTTP call, or in response to a network-layer failure.
+These originate inside the SDK before any HTTP call, or in response to a network-layer failure. All but `aborted` are constants in `poli_page::error_codes` too.
 
 <ErrorTable errors={[
   { code: 'invalid_options', when: 'Builder validation failed: `apiKey is required` for a missing or empty `api_key`; also a malformed `base_url`.', recovery: 'Fix the builder call. Returned synchronously from `build()`.' },
@@ -56,6 +56,9 @@ Returned by the Poli Page API and forwarded verbatim on `Error::BadRequest`, `Er
   { code: 'ORGANIZATION_PAYMENT_GRACE', when: 'The organization is in its payment grace period (403).', recovery: 'Update the payment method in the dashboard.' },
   { code: 'ORGANIZATION_CANCELLED', when: 'The organization was cancelled (403).', recovery: 'Reactivate the subscription in the dashboard.' },
   { code: 'ORGANIZATION_PURGED', when: 'The organization`s data was purged (403).', recovery: 'Contact support.' },
+  { code: 'ORGANIZATION_DELETION_SCHEDULED', when: 'The organization is scheduled for deletion (401).', recovery: 'Not retried. Contact support.' },
+  { code: 'ACCOUNT_DELETION_SCHEDULED', when: 'The account is scheduled for deletion (401).', recovery: 'Not retried. Contact support.' },
+  { code: 'ENVIRONMENT_NOT_FOUND', when: 'The environment does not exist (404).', recovery: 'Use a key of an existing environment.' },
   { code: 'PROJECT_NOT_FOUND', when: 'No project matches the `project` slug (404).', recovery: 'Verify the slug. A renamed or deleted `getting-started` answers this: use a fresh organization.' },
   { code: 'PROJECT_NOT_IN_ENVIRONMENT', when: 'The project exists but is not published in the key`s environment (404).', recovery: 'Publish the project to that environment.' },
   { code: 'TEMPLATE_NOT_FOUND', when: 'No template matches the `template` slug in the published project (404).', recovery: 'Verify the slug and publish the project again.' },
@@ -78,6 +81,8 @@ Returned by the Poli Page API and forwarded verbatim on `Error::BadRequest`, `Er
   { code: 'OVERAGE_CAP_EXCEEDED', when: 'The organization exceeded its overage cap (429).', recovery: 'Not retried: raise the cap in the dashboard; retrying does not help until then.' },
   { code: 'INTERNAL_ERROR', when: 'The API returned a generic 5xx. Also the code of an error answer whose body is not JSON (a gateway page) or broke off while it was read, with its real status and the message `HTTP <status>`.', recovery: 'Retried when the status is a 5xx or 429; contact support if it persists.' },
   { code: 'STORAGE_ACCESS_DENIED', when: 'The organization`s own storage bucket refuses access (502).', recovery: 'Not retried: restore the bucket role.' },
+  { code: 'STORAGE_ERROR', when: 'Document storage failed (500, `Error::Api`).', recovery: 'Automatically retried up to `max_retries` times, like any 5xx.' },
+  { code: 'TEMPLATE_HTML_MISSING', when: 'The template`s HTML is missing (500, `Error::Api`).', recovery: 'Automatically retried like any 5xx; contact support if it persists.' },
   { code: 'PROOF_SIGNING_UNAVAILABLE', when: 'The API cannot sign the proof right now (503, `Error::Api`).', recovery: 'Automatically retried up to `max_retries` times, like any 5xx.' },
   { code: 'PUBLISH_IN_PROGRESS', when: 'A publish holds the project in this environment (503, with `Retry-After`).', recovery: 'Automatically retried up to `max_retries` times, after `Retry-After` capped at 30 s.' },
   { code: 'ORGANIZATION_MIGRATING', when: 'The organization is being migrated (503).', recovery: 'Automatically retried; try again later if it persists.' },

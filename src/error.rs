@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+pub use crate::error_codes;
+
 /// Every fallible operation in this crate returns `Result<T, Error>`.
 ///
 /// The variants split into two families:
@@ -521,14 +523,14 @@ impl Error {
     #[must_use]
     pub fn code(&self) -> &str {
         match self {
-            Error::InvalidOptions { .. } => "invalid_options",
-            Error::Connection { .. } => "network_error",
-            Error::Timeout { .. } => "timeout",
+            Error::InvalidOptions { .. } => error_codes::INVALID_OPTIONS,
+            Error::Connection { .. } => error_codes::NETWORK_ERROR,
+            Error::Timeout { .. } => error_codes::TIMEOUT,
             Error::Aborted => "aborted",
-            Error::Download { .. } => "DOWNLOAD_FAILED",
-            Error::InvalidResponse { .. } => "invalid_response",
-            Error::Io { .. } | Error::Read { .. } => "io_error",
-            Error::Internal { .. } => "INTERNAL_ERROR",
+            Error::Download { .. } => error_codes::DOWNLOAD_FAILED,
+            Error::InvalidResponse { .. } => error_codes::INVALID_RESPONSE,
+            Error::Io { .. } | Error::Read { .. } => error_codes::IO_ERROR,
+            Error::Internal { .. } => error_codes::INTERNAL_ERROR,
             Error::BadRequest { code, .. }
             | Error::Auth { code, .. }
             | Error::PermissionDenied { code, .. }
@@ -599,103 +601,6 @@ pub struct ErrorPayload {
     pub status: Option<u16>,
     /// Server-assigned request identifier, or `None`.
     pub request_id: Option<String>,
-}
-
-/// Wire-level error code constants. Pass-through verbatim from
-/// the deployed API; users may still see codes not in this list.
-///
-/// `STORAGE_REQUIRED` was retired from the API and is intentionally absent.
-pub mod error_codes {
-    // --- Authentication and organization state (401 / 403) ---
-    /// Returned when the request omits the `Authorization` header entirely.
-    pub const MISSING_API_KEY: &str = "MISSING_API_KEY";
-    /// The supplied API key is malformed or doesn't match any tenant.
-    pub const INVALID_API_KEY: &str = "INVALID_API_KEY";
-    /// The API key's expiry has passed (401). Not retried.
-    pub const API_KEY_EXPIRED: &str = "API_KEY_EXPIRED";
-    /// The credentials are valid but lack permission for the action.
-    pub const FORBIDDEN: &str = "FORBIDDEN";
-    /// The key is restricted to other projects than the one rendered (403).
-    /// Not retried. Distinct from the playground's `400 PROJECT_NOT_ALLOWED`.
-    pub const PROJECT_OUT_OF_SCOPE: &str = "PROJECT_OUT_OF_SCOPE";
-    /// The caller's role on a restricted project is below what the call
-    /// needs (403); the response body names `requiredRole`. Not retried.
-    pub const PROJECT_ROLE_REQUIRED: &str = "PROJECT_ROLE_REQUIRED";
-    /// Project-level access needs the Pro plan or above (403). Not retried.
-    pub const PROJECT_ACCESS_REQUIRES_PRO: &str = "PROJECT_ACCESS_REQUIRES_PRO";
-    /// The tenant's organization was cancelled.
-    pub const ORGANIZATION_CANCELLED: &str = "ORGANIZATION_CANCELLED";
-    /// The tenant's organization data was purged.
-    pub const ORGANIZATION_PURGED: &str = "ORGANIZATION_PURGED";
-    /// The organization is in its payment grace period (403).
-    pub const ORGANIZATION_PAYMENT_GRACE: &str = "ORGANIZATION_PAYMENT_GRACE";
-    /// The API key's environment is protected against this operation (403).
-    pub const ENVIRONMENT_PROTECTED: &str = "ENVIRONMENT_PROTECTED";
-    /// Thumbnails are not included in the organization's plan (403).
-    pub const THUMBNAILS_NOT_AVAILABLE: &str = "THUMBNAILS_NOT_AVAILABLE";
-
-    // --- Not found / gone (404 / 410) ---
-    /// Generic 404 — no resource matched the request.
-    pub const NOT_FOUND: &str = "NOT_FOUND";
-    /// No project matches the requested slug (404).
-    pub const PROJECT_NOT_FOUND: &str = "PROJECT_NOT_FOUND";
-    /// The project exists but is not published in the API key's environment (404).
-    pub const PROJECT_NOT_IN_ENVIRONMENT: &str = "PROJECT_NOT_IN_ENVIRONMENT";
-    /// No template matches the requested slug in the published project (404).
-    pub const TEMPLATE_NOT_FOUND: &str = "TEMPLATE_NOT_FOUND";
-    /// The requested document ID doesn't exist.
-    pub const DOCUMENT_NOT_FOUND: &str = "DOCUMENT_NOT_FOUND";
-    /// The document existed but was deleted (410).
-    pub const DOCUMENT_GONE: &str = "DOCUMENT_GONE";
-    /// The document has no recorded hash, so no proof exists for it (404).
-    /// Not retried.
-    pub const PROOF_NOT_AVAILABLE: &str = "PROOF_NOT_AVAILABLE";
-
-    // --- Validation (400 / 413) ---
-    /// Request body failed schema validation (including unknown fields).
-    pub const VALIDATION_ERROR: &str = "VALIDATION_ERROR";
-    /// `data` field was omitted from a render request.
-    pub const MISSING_DATA: &str = "MISSING_DATA";
-    /// `template` slug missing from a render request.
-    pub const MISSING_TEMPLATE_SLUG: &str = "MISSING_TEMPLATE_SLUG";
-    /// Storing a document requires a `project` selector.
-    pub const PROJECT_REQUIRED_FOR_DOCUMENT: &str = "PROJECT_REQUIRED_FOR_DOCUMENT";
-    /// The request targets an environment other than the API key's (400).
-    pub const ENVIRONMENT_MISMATCH: &str = "ENVIRONMENT_MISMATCH";
-    /// The template failed to render with the supplied data (400).
-    pub const TEMPLATE_ERROR: &str = "TEMPLATE_ERROR";
-    /// The template, a partial or an SVG asset holds an injection attempt
-    /// (400); `detail` names it. Not retried.
-    pub const TEMPLATE_UNSAFE: &str = "TEMPLATE_UNSAFE";
-    /// The render produced a document with no pages (400).
-    pub const EMPTY_DOCUMENT: &str = "EMPTY_DOCUMENT";
-    /// The render request body exceeds the size limit (413).
-    pub const RENDER_BODY_TOO_LARGE: &str = "RENDER_BODY_TOO_LARGE";
-    /// The rendered document exceeds the size limit (413).
-    pub const DOCUMENT_TOO_LARGE: &str = "DOCUMENT_TOO_LARGE";
-
-    // --- Quotas and rate limits (429) ---
-    /// Tenant exceeded its plan quota.
-    pub const QUOTA_EXCEEDED: &str = "QUOTA_EXCEEDED";
-    /// Tenant exceeded its overage cap.
-    pub const OVERAGE_CAP_EXCEEDED: &str = "OVERAGE_CAP_EXCEEDED";
-    /// Too many requests in the rate-limit window (429). Retried.
-    pub const RATE_LIMIT_EXCEEDED: &str = "RATE_LIMIT_EXCEEDED";
-
-    // --- Server side (5xx) ---
-    /// Generic 5xx — server-side internal failure.
-    pub const INTERNAL_ERROR: &str = "INTERNAL_ERROR";
-    /// The API could not read or write document storage (502).
-    pub const STORAGE_ACCESS_DENIED: &str = "STORAGE_ACCESS_DENIED";
-    /// A publish holds the project in this environment (503, with
-    /// `Retry-After`). Retried like any 5xx.
-    pub const PUBLISH_IN_PROGRESS: &str = "PUBLISH_IN_PROGRESS";
-    /// The organization is being migrated (503). Retried.
-    pub const ORGANIZATION_MIGRATING: &str = "ORGANIZATION_MIGRATING";
-    /// The API cannot sign the proof right now (503). Retried like any 5xx.
-    pub const PROOF_SIGNING_UNAVAILABLE: &str = "PROOF_SIGNING_UNAVAILABLE";
-    /// The render did not finish in time (504). Retried.
-    pub const RENDER_TIMEOUT: &str = "RENDER_TIMEOUT";
 }
 
 #[cfg(test)]
@@ -1132,89 +1037,6 @@ mod tests {
     }
 
     // --- error_codes ---
-
-    /// The 38 API codes of the contract, and nothing else.
-    const CONTRACT_API_CODES: [&str; 38] = [
-        "API_KEY_EXPIRED",
-        "DOCUMENT_GONE",
-        "DOCUMENT_NOT_FOUND",
-        "DOCUMENT_TOO_LARGE",
-        "EMPTY_DOCUMENT",
-        "ENVIRONMENT_MISMATCH",
-        "ENVIRONMENT_PROTECTED",
-        "FORBIDDEN",
-        "INTERNAL_ERROR",
-        "INVALID_API_KEY",
-        "MISSING_API_KEY",
-        "MISSING_DATA",
-        "MISSING_TEMPLATE_SLUG",
-        "NOT_FOUND",
-        "ORGANIZATION_CANCELLED",
-        "ORGANIZATION_MIGRATING",
-        "ORGANIZATION_PAYMENT_GRACE",
-        "ORGANIZATION_PURGED",
-        "OVERAGE_CAP_EXCEEDED",
-        "PROJECT_ACCESS_REQUIRES_PRO",
-        "PROJECT_NOT_FOUND",
-        "PROJECT_NOT_IN_ENVIRONMENT",
-        "PROJECT_OUT_OF_SCOPE",
-        "PROJECT_REQUIRED_FOR_DOCUMENT",
-        "PROJECT_ROLE_REQUIRED",
-        "PROOF_NOT_AVAILABLE",
-        "PROOF_SIGNING_UNAVAILABLE",
-        "PUBLISH_IN_PROGRESS",
-        "QUOTA_EXCEEDED",
-        "RATE_LIMIT_EXCEEDED",
-        "RENDER_BODY_TOO_LARGE",
-        "RENDER_TIMEOUT",
-        "STORAGE_ACCESS_DENIED",
-        "TEMPLATE_ERROR",
-        "TEMPLATE_NOT_FOUND",
-        "TEMPLATE_UNSAFE",
-        "THUMBNAILS_NOT_AVAILABLE",
-        "VALIDATION_ERROR",
-    ];
-
-    /// `(name, value)` of every constant in the `error_codes` module of `src`, sorted.
-    fn error_code_constants(src: &str) -> Vec<(&str, &str)> {
-        let start = src
-            .find("pub mod error_codes {")
-            .expect("error_codes module");
-        let module = &src[start..];
-        // The first column-0 `}` closes the module; `\n}` also matches CRLF.
-        let module = &module[..module.find("\n}").expect("module end")];
-        let mut found: Vec<(&str, &str)> = module
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("pub const "))
-            .map(|rest| {
-                let (name, value) = rest.split_once(": &str = ").expect("const shape");
-                (name, value.trim_end_matches(';').trim_matches('"'))
-            })
-            .collect();
-        found.sort_unstable();
-        found
-    }
-
-    #[test]
-    fn error_code_constants_reads_a_crlf_checkout() {
-        // A Windows checkout can turn the source into CRLF.
-        let lf = include_str!("error.rs").replace("\r\n", "\n");
-        let crlf = lf.replace('\n', "\r\n");
-        assert_eq!(error_code_constants(&lf).len(), CONTRACT_API_CODES.len());
-        assert_eq!(error_code_constants(&crlf), error_code_constants(&lf));
-    }
-
-    #[test]
-    fn error_codes_module_holds_exactly_the_contract_api_codes() {
-        // Read the constants from the source so a removed code that lingers,
-        // or a new code that is not in the contract, fails here.
-        let found = error_code_constants(include_str!("error.rs"));
-        for (name, value) in &found {
-            assert_eq!(name, value, "constant {name} must equal its own name");
-        }
-        let names: Vec<&str> = found.iter().map(|(n, _)| *n).collect();
-        assert_eq!(names, CONTRACT_API_CODES);
-    }
 
     #[test]
     fn error_codes_new_in_the_environments_contract_are_exported() {

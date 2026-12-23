@@ -1,0 +1,19 @@
+{
+	"sdk": "rust",
+	"files": [
+		"src/render.rs",
+		"src/documents.rs",
+		"src/auth.rs",
+		"src/blocking/mod.rs",
+		"src/types/input.rs",
+		"src/types/thumbnail.rs"
+	],
+	"types": {
+		"render": ["src/render.rs:Render", "src/blocking/mod.rs:Render"],
+		"documents": ["src/documents.rs:Documents", "src/blocking/mod.rs:Documents"],
+		"auth": ["src/auth.rs:Auth", "src/blocking/mod.rs:Auth"]
+	},
+	"codes": ["src/error_codes.rs"],
+	"params": { "ThumbnailOptions": "thumbnails" },
+	"localParams": ["timeout", "idempotencyKey"]
+}

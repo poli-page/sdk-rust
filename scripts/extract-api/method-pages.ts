@@ -27,7 +27,7 @@ interface MethodTarget {
 
 // Error tables: what each method can return, from `src/` (client.rs,
 // render.rs, documents.rs, fs.rs) and the API spec's routes. Every code must
-// be defined in `src/error.rs`; `buildMethodPages` checks it.
+// be defined in the SDK; `buildMethodPages` checks it.
 
 // Every HTTP call: `Error::Timeout` / `Error::Connection` (client.rs).
 const TRANSPORT = ['timeout', 'network_error'];
@@ -156,14 +156,16 @@ const METHODS: readonly MethodTarget[] = [
   },
 ];
 
-// Codes `src/error.rs` defines: the `error_codes` constants and the fixed
-// codes `Error::code` returns for the SDK-side variants.
+// Codes the SDK defines: the constants of `src/error_codes.rs` and the codes
+// `Error::code` (`src/error.rs`) still spells out.
 function definedErrorCodes(repoRoot: string): Set<string> {
-  const src = readFileSync(join(repoRoot, 'src', 'error.rs'), 'utf8');
+  const src = ['error.rs', 'error_codes.rs']
+    .map((file) => readFileSync(join(repoRoot, 'src', file), 'utf8'))
+    .join('\n');
   const constants = [...src.matchAll(/pub const [A-Z_]+: &str = "([^"]+)";/g)].map((m) => m[1]!);
   const reserved = [...src.matchAll(/Error::\w+(?: \{ \.\. \})? => "([^"]+)",/g)].map((m) => m[1]!);
   if (constants.length === 0 || reserved.length === 0) {
-    throw new Error('extractor: could not read the error codes from src/error.rs');
+    throw new Error('extractor: could not read the error codes from src/error.rs and src/error_codes.rs');
   }
   return new Set([...constants, ...reserved]);
 }
@@ -177,7 +179,7 @@ export function buildMethodPages(
   for (const target of METHODS) {
     const unknown = target.errorCodes.filter((code) => !defined.has(code));
     if (unknown.length > 0) {
-      throw new Error(`extractor: ${target.displayName} lists codes not defined in src/error.rs: ${unknown.join(', ')}`);
+      throw new Error(`extractor: ${target.displayName} lists codes not defined in src/error.rs or src/error_codes.rs: ${unknown.join(', ')}`);
     }
     const item = target.locate(td);
     if (!item) {

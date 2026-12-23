@@ -69,6 +69,13 @@ apart from those that need what this SDK does not have (cancellation, a local
 project check). `scripts/release.sh` downloads the pinned version unless
 `POLI_CONTRACT` is set.
 
+The same run checks the SDK's surface with the contract repository's census: no
+public method, param or error code missing, none extra. `surface.map` names the
+files it reads: the namespace types, their options types, and
+`src/error_codes.rs`, where every code is a `pub const`. The test downloads the
+census of the pinned commit and installs its grammars in a temporary venv, so it
+needs the network, `curl` and Python 3.9+.
+
 ## Pre-push hook
 
 Install once:
