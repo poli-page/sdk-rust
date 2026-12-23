@@ -3,6 +3,9 @@ title: Migration
 description: Upgrade guides for moving between breaking versions of the Rust SDK.
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import migration from '@examples/docs/migration.rs?raw';
+
 This page tracks breaking changes between versions of the `poli-page` crate. Before `1.0.0`, a breaking change bumps the minor version. For the full per-release diff, see the [changelog](../changelog/), and for every before/after table, [`MIGRATION.md` in the repo](https://github.com/poli-page/sdk-rust/blob/main/MIGRATION.md).
 
 ## From 0.11.0 to 0.13.0
@@ -44,26 +47,7 @@ The first release of the Rust SDK on crates.io: no migration needed.
 
 ## Example
 
-```rust
-use poli_page::{PoliPage, RenderInput};
-use serde_json::json;
-
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
-
-    // 0.9.x took ProjectModeInput with a `version`; 0.10.0 has neither.
-    let pdf = client.render.pdf(RenderInput {
-        project: "getting-started".into(),
-        template: "welcome".into(),
-        data: json!({ "name": "SDK Demo" }),
-        ..Default::default()
-    }).await?;
-
-    std::fs::write("welcome.pdf", &pdf)?;
-    Ok(())
-}
-```
+<Code code={migration} lang="rust" />
 
 ## See also
 - [Changelog](../changelog/)

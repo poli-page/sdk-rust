@@ -63,6 +63,9 @@ mod idempotency_key;
 #[path = "../examples/docs/install.rs"]
 mod install;
 #[allow(dead_code)]
+#[path = "../examples/docs/migration.rs"]
+mod migration;
+#[allow(dead_code)]
 #[path = "../examples/docs/new-client.rs"]
 mod new_client;
 #[allow(dead_code)]
@@ -131,7 +134,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 /// The pages of the docs site whose Rust comes from `examples/`. A page that is
 /// not listed here is not checked.
-const PAGES: [&str; 11] = [
+const PAGES: [&str; 12] = [
     "docs/src/content/docs/concepts/async-runtime.mdx",
     "docs/src/content/docs/concepts/authentication.mdx",
     "docs/src/content/docs/concepts/configuration.mdx",
@@ -143,6 +146,7 @@ const PAGES: [&str; 11] = [
     "docs/src/content/docs/production/errors.mdx",
     "docs/src/content/docs/production/observability.mdx",
     "docs/src/content/docs/production/retries-and-idempotency.mdx",
+    "docs/src/content/docs/support/migration.mdx",
 ];
 
 /// Every line a fence that is not Rust may hold. `X.Y` stands for a version.
@@ -523,6 +527,17 @@ async fn quick_start_to_file_writes_the_pdf() {
     quick_start_to_file::save_welcome(&client(&server))
         .await
         .unwrap();
+
+    assert_eq!(std::fs::read("welcome.pdf").unwrap(), PDF);
+}
+
+#[tokio::test]
+async fn migration_example_writes_the_pdf() {
+    let _scratch = scratch().await;
+    let server = api().await;
+    forget("welcome.pdf");
+
+    migration::render_welcome(&client(&server)).await.unwrap();
 
     assert_eq!(std::fs::read("welcome.pdf").unwrap(), PDF);
 }
