@@ -3,6 +3,9 @@ title: Quick start
 description: Render your first PDF with the Poli Page Rust SDK in under 30 seconds.
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import quickStart from '@examples/docs/quick-start.rs?raw';
+import renderToFile from '@examples/render-to-file.rs?raw';
 import ApiKeyCallout from '@preset/components/ApiKeyCallout.astro';
 
 This page walks through your first render — from key to PDF — without touching the dashboard.
@@ -21,25 +24,7 @@ export POLI_PAGE_API_KEY=pp_sandbox_x
 
 Every organization gets a `getting-started` project with a `welcome` template, published into its `sandbox` environment when the organization is created. A sandbox key renders it with no version:
 
-```rust
-use poli_page::{PoliPage, RenderInput};
-use serde_json::json;
-
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
-
-    let pdf = client.render.pdf(RenderInput {
-        project: "getting-started".into(),
-        template: "welcome".into(),
-        data: json!({ "name": "SDK Demo" }),
-        ..Default::default()
-    }).await?;
-
-    std::fs::write("welcome.pdf", &pdf)?;
-    Ok(())
-}
-```
+<Code code={quickStart} lang="rust" />
 
 `pdf` is a `bytes::Bytes`. Write it to disk, stream it to S3, or hand it directly to an HTTP response.
 
@@ -51,25 +36,7 @@ A render uses the project's copy published in the API key's environment. Publish
 
 ## Example
 
-```rust
-use poli_page::{PoliPage, RenderInput};
-use serde_json::json;
-
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
-
-    let pdf = client.render.pdf(RenderInput {
-        project: "billing".into(),
-        template: "invoice".into(),
-        data: json!({ "invoiceNumber": "INV-001", "total": 1280 }),
-        ..Default::default()
-    }).await?;
-
-    std::fs::write("./invoices/INV-001.pdf", &pdf)?;
-    Ok(())
-}
-```
+<Code code={renderToFile} lang="rust" />
 
 ## See also
 - [Authentication](../../concepts/authentication/)

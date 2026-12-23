@@ -3,37 +3,16 @@ title: Errors
 description: How the Poli Page Rust SDK surfaces failures via the Error enum and how to handle each variant.
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import errorsEnum from '@examples/docs/errors-enum.rs?raw';
+import errorsRateLimit from '@examples/docs/errors-rate-limit.rs?raw';
 import ErrorTable from '@preset/components/ErrorTable.astro';
 
 Every fallible operation in the crate returns `Result<T, poli_page::Error>`. The error enum splits cleanly into SDK-internal variants (no wire `code`) and API-status variants (carrying `status`, `code`, `message`, and `request_id`).
 
 ## The Error enum
 
-```rust
-use poli_page::{Error, PoliPage, RenderInput};
-use serde_json::json;
-
-#[tokio::main]
-async fn main() {
-    let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY").unwrap()).unwrap();
-
-    let input = RenderInput {
-        project: "getting-started".into(),
-        template: "welcome".into(),
-        data: json!({ "name": "SDK Demo" }),
-        ..Default::default()
-    };
-
-    match client.render.pdf(input).await {
-        Ok(pdf) => { let _ = pdf; }
-        Err(err) => match err {
-            Error::Auth { request_id, .. } => eprintln!("auth failed; req {:?}", request_id),
-            Error::RateLimited { .. } => eprintln!("rate limited"),
-            other => eprintln!("{}: {}", other.code(), other),
-        },
-    }
-}
-```
+<Code code={errorsEnum} lang="rust" />
 
 `Error` is `#[non_exhaustive]` — always include a catch-all arm so future variants don't break your match.
 
@@ -111,32 +90,7 @@ The full list of API codes lives in [the reference](../../reference/errors/).
 
 ## Example
 
-```rust
-use poli_page::{Error, PoliPage, RenderInput};
-use serde_json::json;
-
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
-
-    let input = RenderInput {
-        project: "billing".into(),
-        template: "invoice".into(),
-        data: json!({ "invoiceNumber": "INV-001" }),
-        ..Default::default()
-    };
-
-    match client.render.pdf(input).await {
-        Ok(_pdf) => {}
-        Err(Error::RateLimited { request_id, .. }) => {
-            eprintln!("rate limited (req {:?}) — back off", request_id);
-            return Ok(());
-        }
-        Err(err) => return Err(err.into()),
-    }
-    Ok(())
-}
-```
+<Code code={errorsRateLimit} lang="rust" />
 
 ## See also
 - [Retries and idempotency](../retries-and-idempotency/)
