@@ -3,6 +3,12 @@ title: Async runtime
 description: How the Rust SDK integrates with Tokio and what to do if you need a synchronous API.
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import tokioMain from '@examples/docs/tokio-main.rs?raw';
+import explicitRuntime from '@examples/docs/explicit-runtime.rs?raw';
+import blockingRender from '@examples/docs/blocking-render.rs?raw';
+import concurrentRenders from '@examples/docs/concurrent-renders.rs?raw';
+
 The Rust SDK's primary surface is `async`. Every namespace method returns a future that the caller drives on a Tokio runtime. The crate depends on `tokio` directly — there is no runtime-agnostic abstraction layer.
 
 ## Tokio is required for the async API
@@ -11,28 +17,11 @@ The futures returned by `client.render.*` and `client.documents.*` use `tokio::t
 
 The simplest setup uses the `#[tokio::main]` macro from the `tokio` crate's `macros` and `rt-multi-thread` features:
 
-```rust
-use poli_page::PoliPage;
-
-#[tokio::main]
-async fn main() -> Result<(), poli_page::Error> {
-    let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY").unwrap())?;
-    let _ = &client.render;
-    Ok(())
-}
-```
+<Code code={tokioMain} lang="rust" />
 
 For longer-running services, build the runtime explicitly and reuse it:
 
-```rust
-let runtime = tokio::runtime::Builder::new_multi_thread()
-    .enable_all()
-    .build()?;
-runtime.block_on(async {
-    let client = poli_page::PoliPage::new("pp_sandbox_x").unwrap();
-    let _ = &client.render;
-});
-```
+<Code code={explicitRuntime} lang="rust" />
 
 ## The `blocking` feature
 
@@ -43,23 +32,7 @@ For short scripts, CLIs, or callers that already live inside a sync host, enable
 poli-page = { version = "0.19", features = ["blocking"] }
 ```
 
-```rust
-use poli_page::blocking::PoliPage;
-use poli_page::RenderInput;
-use serde_json::json;
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
-    let pdf = client.render.pdf(RenderInput {
-        project: "billing".into(),
-        template: "invoice".into(),
-        data: json!({ "invoiceNumber": "INV-001" }),
-        ..Default::default()
-    })?;
-    std::fs::write("invoice.pdf", &pdf)?;
-    Ok(())
-}
-```
+<Code code={blockingRender} lang="rust" />
 
 The blocking surface mirrors the async one one-to-one; it just removes the `.await` from every call site.
 
@@ -69,30 +42,7 @@ The blocking surface mirrors the async one one-to-one; it just removes the `.awa
 
 ## Example
 
-```rust
-use poli_page::{PoliPage, RenderInput};
-use serde_json::json;
-
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
-
-    let mut handles = Vec::new();
-    for i in 0..4 {
-        let client = client.clone();
-        handles.push(tokio::spawn(async move {
-            client.render.pdf(RenderInput {
-                project: "billing".into(),
-                template: "invoice".into(),
-                data: json!({ "invoiceNumber": format!("INV-{i:03}") }),
-                ..Default::default()
-            }).await
-        }));
-    }
-    for h in handles { let _ = h.await?; }
-    Ok(())
-}
-```
+<Code code={concurrentRenders} lang="rust" />
 
 ## See also
 - [Configuration](../configuration/)
