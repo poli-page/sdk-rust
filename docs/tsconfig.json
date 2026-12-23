@@ -3,7 +3,8 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
-      "@preset/*": ["./src/preset/*"]
+      "@preset/*": ["./src/preset/*"],
+      "@examples/*": ["../examples/*"]
     }
   }
 }
