@@ -3,6 +3,9 @@ title: Install
 description: How to install the Poli Page Rust SDK with cargo and the supported MSRV.
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import install from '@examples/docs/install.rs?raw';
+
 The Poli Page Rust SDK ships as the `poli-page` crate on crates.io. It targets the 2021 edition and a minimum supported Rust version (MSRV) of 1.93.
 
 ## Install with cargo
@@ -34,16 +37,7 @@ The crate is built and tested against Rust 1.93 on Linux, macOS, and Windows. Se
 
 ## Example
 
-```rust
-use poli_page::PoliPage;
-
-#[tokio::main]
-async fn main() -> Result<(), poli_page::Error> {
-    let api_key = std::env::var("POLI_PAGE_API_KEY").expect("POLI_PAGE_API_KEY");
-    let _client = PoliPage::new(api_key)?;
-    Ok(())
-}
-```
+<Code code={install} lang="rust" />
 
 ## See also
 - [Quick start](../quick-start/)

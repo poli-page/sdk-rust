@@ -3,6 +3,11 @@ title: Retries and idempotency
 description: How the Rust SDK retries transient failures and how to make your render calls safe to retry.
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import retriesDisabled from '@examples/docs/retries-disabled.rs?raw';
+import idempotencyKey from '@examples/docs/idempotency-key.rs?raw';
+import retriesProgram from '@examples/docs/retries-program.rs?raw';
+
 The Poli Page Rust SDK retries transient failures automatically. Every POST carries an auto-generated UUID v4 idempotency key, the same on every retry of one call. The API does not deduplicate on that key, so a retried render can store a second document (see [Idempotency](#idempotency)).
 
 ## Default retry policy
@@ -28,15 +33,7 @@ Every request the server receives is one of the SDK's attempts: counted by `max_
 
 Set `max_retries(0)` on the builder to disable retries entirely:
 
-```rust
-use poli_page::PoliPage;
-
-let client = PoliPage::builder()
-    .api_key(std::env::var("POLI_PAGE_API_KEY").unwrap())
-    .max_retries(0)
-    .build()
-    .unwrap();
-```
+<Code code={retriesDisabled} lang="rust" />
 
 ## Idempotency
 
@@ -44,46 +41,13 @@ Every POST (renders and thumbnails) includes a UUID v4 `Idempotency-Key` header 
 
 You can still supply your own key on the input, for example to correlate a call in your logs:
 
-```rust
-use poli_page::RenderInput;
-use serde_json::json;
-
-let input = RenderInput {
-    project: "billing".into(),
-    template: "invoice".into(),
-    data: json!({ "invoiceNumber": "INV-001" }),
-    idempotency_key: Some("invoice-INV-001-v1".into()),
-    ..Default::default()
-};
-```
+<Code code={idempotencyKey} lang="rust" />
 
 The key is sent as is on every attempt; it does not make the render idempotent.
 
 ## Example
 
-```rust
-use poli_page::{PoliPage, RenderInput};
-use serde_json::json;
-use std::time::Duration;
-
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = PoliPage::builder()
-        .api_key(std::env::var("POLI_PAGE_API_KEY")?)
-        .max_retries(4)
-        .retry_delay(Duration::from_millis(250))
-        .build()?;
-
-    let _pdf = client.render.pdf(RenderInput {
-        project: "billing".into(),
-        template: "invoice".into(),
-        data: json!({ "invoiceNumber": "INV-001" }),
-        ..Default::default()
-    }).await?;
-
-    Ok(())
-}
-```
+<Code code={retriesProgram} lang="rust" />
 
 ## See also
 - [Errors](../errors/)

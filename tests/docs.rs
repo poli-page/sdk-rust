@@ -1,8 +1,8 @@
-//! The Rust snippets of the README and of the concept pages are files under
-//! `examples/`. Each one is compiled here as a module and run against a local
-//! mock of the API, and the pages show those files: a concept page imports its
-//! file, and a README fence (GitHub cannot import one) repeats it under an
-//! `<!-- example: … -->` comment.
+//! The Rust snippets of the README and of the docs pages listed in `PAGES` are
+//! files under `examples/`. Each one is compiled here as a module and run
+//! against a local mock of the API, and the pages show those files: a docs page
+//! imports its file, and a README fence (GitHub cannot import one) repeats it
+//! under an `<!-- example: … -->` comment.
 
 // A module's `main` only builds the client from the environment and calls the
 // function the tests below run against the mock.
@@ -18,8 +18,17 @@ mod blocking_quick_start;
 #[path = "../examples/docs/blocking-render.rs"]
 mod blocking_render;
 #[allow(dead_code)]
+#[path = "../examples/docs/cancel-with-select.rs"]
+mod cancel_with_select;
+#[allow(dead_code)]
+#[path = "../examples/docs/cancel-with-timeout.rs"]
+mod cancel_with_timeout;
+#[allow(dead_code)]
 #[path = "../examples/docs/cancellation.rs"]
 mod cancellation;
+#[allow(dead_code)]
+#[path = "../examples/docs/cancellation-program.rs"]
+mod cancellation_program;
 #[allow(dead_code)]
 #[path = "../examples/docs/client-options.rs"]
 mod client_options;
@@ -39,11 +48,32 @@ mod error_codes;
 #[path = "../examples/docs/error-handling.rs"]
 mod error_handling;
 #[allow(dead_code)]
+#[path = "../examples/docs/errors-enum.rs"]
+mod errors_enum;
+#[allow(dead_code)]
+#[path = "../examples/docs/errors-rate-limit.rs"]
+mod errors_rate_limit;
+#[allow(dead_code)]
 #[path = "../examples/docs/explicit-runtime.rs"]
 mod explicit_runtime;
 #[allow(dead_code)]
+#[path = "../examples/docs/idempotency-key.rs"]
+mod idempotency_key;
+#[allow(dead_code)]
+#[path = "../examples/docs/install.rs"]
+mod install;
+#[allow(dead_code)]
 #[path = "../examples/docs/new-client.rs"]
 mod new_client;
+#[allow(dead_code)]
+#[path = "../examples/docs/observability-hooks.rs"]
+mod observability_hooks;
+#[allow(dead_code)]
+#[path = "../examples/docs/observability-program.rs"]
+mod observability_program;
+#[allow(dead_code)]
+#[path = "../examples/docs/observability-tracing.rs"]
+mod observability_tracing;
 #[allow(dead_code)]
 #[path = "../examples/docs/output-to-file.rs"]
 mod output_to_file;
@@ -72,6 +102,12 @@ mod render_pdf_stream;
 #[path = "../examples/render-to-file.rs"]
 mod render_to_file;
 #[allow(dead_code)]
+#[path = "../examples/docs/retries-disabled.rs"]
+mod retries_disabled;
+#[allow(dead_code)]
+#[path = "../examples/docs/retries-program.rs"]
+mod retries_program;
+#[allow(dead_code)]
 #[path = "../examples/docs/stored-documents.rs"]
 mod stored_documents;
 #[allow(dead_code)]
@@ -83,30 +119,46 @@ mod tracing;
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 
-use poli_page::{Error, PoliPage, RenderInput};
+use poli_page::{Error, PoliPage, PoliPageBuilder, RenderInput};
 use regex::Regex;
 use serde_json::json;
+use tokio::sync::Notify;
 use wiremock::matchers::{method, path, path_regex};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-/// The concept pages of the docs site that show Rust.
-const PAGES: [&str; 5] = [
+/// The pages of the docs site whose Rust comes from `examples/`. A page that is
+/// not listed here is not checked.
+const PAGES: [&str; 11] = [
     "docs/src/content/docs/concepts/async-runtime.mdx",
     "docs/src/content/docs/concepts/authentication.mdx",
     "docs/src/content/docs/concepts/configuration.mdx",
     "docs/src/content/docs/concepts/output-handling.mdx",
     "docs/src/content/docs/concepts/render-modes.mdx",
+    "docs/src/content/docs/getting-started/install.mdx",
+    "docs/src/content/docs/getting-started/quick-start.mdx",
+    "docs/src/content/docs/production/cancellation.mdx",
+    "docs/src/content/docs/production/errors.mdx",
+    "docs/src/content/docs/production/observability.mdx",
+    "docs/src/content/docs/production/retries-and-idempotency.mdx",
 ];
 
 /// Every line a fence that is not Rust may hold. `X.Y` stands for a version.
-const ALLOWED_LINES: [(&str, &str); 9] = [
+const ALLOWED_LINES: [(&str, &str); 12] = [
     ("bash", "cargo add poli-page@X.Y serde_json"),
     ("bash", "cargo add tokio --features macros,rt-multi-thread"),
     ("bash", "cargo run --example demo"),
+    ("bash", "export POLI_PAGE_API_KEY=pp_sandbox_x"),
     ("toml", "[dependencies]"),
+    ("toml", r#"poli-page = "X.Y""#),
     ("toml", r#"poli-page  = "X.Y""#),
     ("toml", r#"serde_json = "1""#),
+    (
+        "toml",
+        r#"tokio = { version = "1", features = ["macros", "rt-multi-thread"] }"#,
+    ),
     (
         "toml",
         r#"tokio      = { version = "1", features = ["macros", "rt-multi-thread"] }"#,
@@ -166,7 +218,7 @@ fn fences(markdown: &str) -> Vec<Fence> {
     fences
 }
 
-/// The files under `examples/` a concept page imports and shows.
+/// The files under `examples/` a docs page imports and shows.
 fn embedded(page: &str) -> Vec<String> {
     let text = read(page);
     let import = Regex::new(r"(?m)^import (\w+) from '@examples/([\w./-]+)\?raw';$").unwrap();
@@ -203,7 +255,7 @@ fn assert_allowed(file: &str, fence: &Fence) {
 }
 
 #[test]
-fn concept_pages_hold_no_inline_rust() {
+fn pages_hold_no_inline_rust() {
     for page in PAGES {
         for fence in fences(&read(page)) {
             assert!(
@@ -263,6 +315,18 @@ fn shown_examples_are_the_compiled_ones() {
         let name = entry.expect("entry").file_name();
         let file = format!("examples/docs/{}", name.to_string_lossy());
         assert!(shown.contains(&file), "{file} is on no page");
+    }
+}
+
+/// The SDK logs its requests at `debug`, which a default subscriber drops. A
+/// shown `main` is not run here, so this reads the source.
+#[test]
+fn shown_examples_install_no_default_subscriber() {
+    for file in PAGES.iter().flat_map(|page| embedded(page)) {
+        assert!(
+            !read(&file).contains("fmt::init()"),
+            "{file}: a default subscriber hides the SDK's spans"
+        );
     }
 }
 
@@ -367,13 +431,30 @@ fn api_sync() -> (tokio::runtime::Runtime, MockServer) {
     (runtime, server)
 }
 
+/// Refuses every render; a retry may follow at once.
+async fn failing_api(status: u16, code: &str) -> MockServer {
+    let server = MockServer::start().await;
+    let refusal = ResponseTemplate::new(status)
+        .insert_header("Retry-After", "0")
+        .set_body_json(json!({ "error": code }));
+    mount(&server, "POST", "/v1/render", refusal).await;
+    server
+}
+
+/// Answers a render too late for any deadline an example sets.
+async fn slow_api() -> MockServer {
+    let server = MockServer::start().await;
+    let late = ResponseTemplate::new(500).set_delay(Duration::from_secs(60));
+    mount(&server, "POST", "/v1/render", late).await;
+    server
+}
+
+fn builder(server: &MockServer) -> PoliPageBuilder {
+    PoliPage::builder().api_key(API_KEY).base_url(server.uri())
+}
+
 fn client(server: &MockServer) -> PoliPage {
-    PoliPage::builder()
-        .api_key(API_KEY)
-        .base_url(server.uri())
-        .max_retries(0)
-        .build()
-        .unwrap()
+    builder(server).max_retries(0).build().unwrap()
 }
 
 /// The requests the server received, as `METHOD /path`.
@@ -392,6 +473,12 @@ fn input() -> RenderInput {
         data: json!({}),
         ..Default::default()
     }
+}
+
+/// For the examples that read the key from the environment.
+fn set_api_key() {
+    static SET: std::sync::Once = std::sync::Once::new();
+    SET.call_once(|| std::env::set_var("POLI_PAGE_API_KEY", API_KEY));
 }
 
 /// The examples read and write relative paths. A test that runs one holds this
@@ -593,9 +680,14 @@ async fn cancellation_renders_within_its_deadline() {
     assert_eq!(requests(&server).await, RENDER_AND_DOWNLOAD);
 }
 
+/// A process takes one global subscriber: the README's `tracing` example is run
+/// by `tests/docs_tracing.rs`.
 #[test]
-fn tracing_installs_a_subscriber() {
-    tracing::init_tracing();
+fn tracing_example_subscribes_to_the_sdk_at_debug() {
+    observability_tracing::init_tracing();
+
+    assert!(::tracing::enabled!(target: "poli_page", ::tracing::Level::DEBUG));
+    assert!(!::tracing::enabled!(target: "hyper", ::tracing::Level::DEBUG));
 }
 
 #[tokio::test]
@@ -635,11 +727,164 @@ fn explicit_runtime_drives_a_call() {
 /// These only build a client, from `POLI_PAGE_API_KEY`: no request is sent.
 #[test]
 fn client_examples_build_a_client() {
-    std::env::set_var("POLI_PAGE_API_KEY", API_KEY);
+    set_api_key();
 
+    let _ = install::client_from_env().unwrap();
     let _ = new_client::new_client().unwrap();
     let _ = client_options::client_with_options().unwrap();
     let _ = configuration::configured_client().unwrap();
+}
+
+#[tokio::test]
+async fn timeout_examples_render_and_return_api_errors() {
+    let server = api().await;
+    let working = client(&server);
+    // A dropped server goes back to wiremock's pool: keep it for the whole test.
+    let refusing = failing_api(400, "VALIDATION_ERROR").await;
+    let refused = client(&refusing);
+
+    cancel_with_timeout::render_with_timeout(&working, input())
+        .await
+        .unwrap();
+    cancellation_program::render_within_ten_seconds(&working)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        requests(&server).await,
+        [RENDER_AND_DOWNLOAD, RENDER_AND_DOWNLOAD].concat()
+    );
+    assert!(cancel_with_timeout::render_with_timeout(&refused, input())
+        .await
+        .is_err());
+    assert!(cancellation_program::render_within_ten_seconds(&refused)
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn timeout_examples_give_up_at_their_deadline() {
+    let slow = slow_api().await;
+    let client = client(&slow);
+    // The clock jumps to the next deadline: the example's, before the SDK's 60 s.
+    tokio::time::pause();
+
+    cancel_with_timeout::render_with_timeout(&client, input())
+        .await
+        .unwrap();
+    cancellation_program::render_within_ten_seconds(&client)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn select_example_renders_until_it_is_cancelled() {
+    let server = api().await;
+    let cancel = Arc::new(Notify::new());
+
+    cancel_with_select::render_unless_cancelled(&client(&server), input(), Arc::clone(&cancel))
+        .await
+        .unwrap();
+    assert_eq!(requests(&server).await, RENDER_AND_DOWNLOAD);
+
+    // The answer comes too late: only the notification can end the call in time.
+    let slow = slow_api().await;
+    cancel.notify_one();
+    let slow = client(&slow);
+    let cancelled = cancel_with_select::render_unless_cancelled(&slow, input(), cancel);
+
+    tokio::time::timeout(Duration::from_secs(10), cancelled)
+        .await
+        .expect("still waiting for the render")
+        .unwrap();
+}
+
+/// The arms of the snippet swallow every error.
+#[tokio::test]
+async fn errors_enum_example_handles_every_answer() {
+    for (status, code) in [
+        (401, "INVALID_API_KEY"),
+        (429, "QUOTA_EXCEEDED"),
+        (500, "INTERNAL_ERROR"),
+    ] {
+        let server = failing_api(status, code).await;
+
+        errors_enum::render_and_report(&client(&server)).await;
+
+        assert_eq!(requests(&server).await, ["POST /v1/render"], "{status}");
+    }
+
+    let server = api().await;
+    errors_enum::render_and_report(&client(&server)).await;
+    assert_eq!(requests(&server).await, RENDER_AND_DOWNLOAD);
+}
+
+#[tokio::test]
+async fn rate_limit_example_returns_only_other_errors() {
+    for (status, code, returned) in [
+        (429, "QUOTA_EXCEEDED", false),
+        (500, "INTERNAL_ERROR", true),
+    ] {
+        let server = failing_api(status, code).await;
+
+        let result = errors_rate_limit::render_or_back_off(&client(&server)).await;
+
+        assert_eq!(result.is_err(), returned, "{status}");
+    }
+
+    let server = api().await;
+    errors_rate_limit::render_or_back_off(&client(&server))
+        .await
+        .unwrap();
+}
+
+/// How often each client tries a render that is always refused.
+#[tokio::test]
+async fn retry_examples_try_as_often_as_they_say() {
+    set_api_key();
+    let server = failing_api(503, "PUBLISH_IN_PROGRESS").await;
+    let hooked = observability_hooks::builder_with_hooks()
+        .base_url(server.uri())
+        .build()
+        .unwrap();
+    let single = retries_disabled::builder_without_retries()
+        .base_url(server.uri())
+        .build()
+        .unwrap();
+
+    assert!(hooked.render.pdf(input()).await.is_err());
+    assert_eq!(requests(&server).await.len(), 3, "hooks");
+
+    assert!(single.render.pdf(input()).await.is_err());
+    assert_eq!(requests(&server).await.len(), 3 + 1, "max_retries(0)");
+
+    assert!(observability_program::render_observed(builder(&server))
+        .await
+        .is_err());
+    assert_eq!(
+        requests(&server).await.len(),
+        4 + 3,
+        "observability program"
+    );
+
+    assert!(retries_program::render_with_retries(builder(&server))
+        .await
+        .is_err());
+    assert_eq!(requests(&server).await.len(), 7 + 5, "max_retries(4)");
+}
+
+#[tokio::test]
+async fn idempotency_key_example_sends_its_key() {
+    let server = api().await;
+
+    client(&server)
+        .render
+        .pdf(idempotency_key::input_with_own_key())
+        .await
+        .unwrap();
+
+    let received = server.received_requests().await.unwrap();
+    assert_eq!(received[0].headers["idempotency-key"], "invoice-INV-001-v1");
 }
 
 #[cfg(feature = "blocking")]

@@ -45,7 +45,8 @@ wiremock           = "0.6"
 serde_json         = "1.0"
 tempfile           = "3.13"
 futures-util       = "0.3"
-tracing-subscriber = "0.3"
+# `env-filter` for the tracing example of the docs (tests/docs.rs).
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # The demo's API-key format check (examples/demo.rs); already in the graph via wiremock.
 regex              = "1.12"
 # Direct reqwest access for the `PoliPageBuilder::http_client` test/doctest;
