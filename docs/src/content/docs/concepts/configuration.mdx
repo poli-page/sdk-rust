@@ -3,6 +3,9 @@ title: Configuration
 description: Per-client options for timeouts, retries, custom HTTP client, and observability hooks.
 ---
 
+import { Code } from '@astrojs/starlight/components';
+import configuration from '@examples/docs/configuration.rs?raw';
+
 The `PoliPageBuilder` accepts every configurable option as a chainable setter. Only `api_key` is required; everything else has a sensible default that matches the canonical SDK behavior shared by every Poli Page SDK.
 
 ## Available options
@@ -17,21 +20,7 @@ The `PoliPageBuilder` accepts every configurable option as a chainable setter. O
 
 ## Example
 
-```rust
-use poli_page::PoliPage;
-use std::time::Duration;
-
-let client = PoliPage::builder()
-    .api_key(std::env::var("POLI_PAGE_API_KEY").unwrap())
-    .timeout(Duration::from_secs(30))
-    .max_retries(3)
-    .retry_delay(Duration::from_millis(250))
-    .on_retry(|event| {
-        eprintln!("↻ retry in {:?} (attempt {}): {}", event.delay, event.attempt, event.reason);
-    })
-    .build()
-    .unwrap();
-```
+<Code code={configuration} lang="rust" />
 
 ## See also
 - [Authentication](../authentication/)
