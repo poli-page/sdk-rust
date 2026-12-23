@@ -12,6 +12,10 @@ import {
 import { withTheme } from './src/preset/theme/with-theme.js';
 import { rehypeInlineCodeBreaks } from './src/preset/theme/inline-code-breaks.js';
 
+// The `@examples` alias is what a page imports the Rust snippets it shows from:
+// files of the repo's `examples/`, which `cargo test` compiles and runs.
+const examplesRoot = fileURLToPath(new URL('../examples', import.meta.url));
+
 // The preset lives at docs/src/preset/. It's vendored from the
 // sdk-docs-preset reference repo; see docs/src/preset/README.md.
 // The `@preset` alias is what every MDX file uses to import shared
@@ -49,7 +53,7 @@ export default defineConfig({
   redirects: { '/': '/sdk-rust/getting-started/install/' },
   vite: {
     resolve: {
-      alias: { '@preset': presetRoot },
+      alias: { '@preset': presetRoot, '@examples': examplesRoot },
     },
   },
   markdown: {
