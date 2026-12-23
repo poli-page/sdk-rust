@@ -3,7 +3,9 @@ use serde_json::json;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    tracing_subscriber::fmt::init();
+    tracing_subscriber::fmt()
+        .with_env_filter("poli_page=debug")
+        .init();
 
     let builder = PoliPage::builder().api_key(std::env::var("POLI_PAGE_API_KEY")?);
     render_observed(builder).await

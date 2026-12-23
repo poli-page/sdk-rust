@@ -1,4 +1,4 @@
-//! The Rust snippets of the guide pages of the docs site are files under
+//! The Rust snippets of the guide pages listed in `PAGES` are files under
 //! `examples/`. Each one is compiled here as a module and run against a local
 //! mock of the API, and the pages import and show those files.
 
@@ -59,7 +59,8 @@ use tokio::sync::Notify;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-/// The guide pages of the docs site that show Rust.
+/// The guide pages whose Rust comes from `examples/`. A page that is not listed
+/// here is not checked.
 const PAGES: [&str; 6] = [
     "docs/src/content/docs/getting-started/install.mdx",
     "docs/src/content/docs/getting-started/quick-start.mdx",
@@ -193,6 +194,18 @@ fn shown_examples_are_the_compiled_ones() {
         let name = entry.expect("entry").file_name();
         let file = format!("examples/docs/{}", name.to_string_lossy());
         assert!(shown.contains(&file), "{file} is on no page");
+    }
+}
+
+/// The SDK logs its requests at `debug`, which a default subscriber drops. A
+/// shown `main` is not run here, so this reads the source.
+#[test]
+fn shown_examples_install_no_default_subscriber() {
+    for file in PAGES.iter().flat_map(|page| embedded(page)) {
+        assert!(
+            !read(&file).contains("fmt::init()"),
+            "{file}: a default subscriber hides the SDK's spans"
+        );
     }
 }
 
@@ -355,6 +368,23 @@ async fn timeout_examples_render_and_return_api_errors() {
     assert!(cancellation_program::render_within_ten_seconds(&refused)
         .await
         .is_err());
+}
+
+#[tokio::test]
+async fn timeout_examples_give_up_at_their_deadline() {
+    let slow = MockServer::start().await;
+    let late = ResponseTemplate::new(500).set_delay(Duration::from_secs(60));
+    mount(&slow, "POST", "/v1/render", late).await;
+    let client = client(&slow);
+    // The clock jumps to the next deadline: the example's, before the SDK's 60 s.
+    tokio::time::pause();
+
+    cancel_with_timeout::render_with_timeout(&client, input())
+        .await
+        .unwrap();
+    cancellation_program::render_within_ten_seconds(&client)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
