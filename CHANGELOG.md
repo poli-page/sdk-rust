@@ -17,6 +17,11 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 ### Changed
 
 - CI, the integration tests and the Release workflow run the API contract
+  v0.29.0-dev.2 (contract format 3). Every SDK case that runs in this SDK must
+  now pass: `tests/contract-skip.json` is gone, a full run fails unless all of
+  those cases passed, and `cargo test` fails, instead of skipping the contract,
+  when `POLI_CONTRACT` is not set.
+- CI, the integration tests and the Release workflow run the API contract
   v0.26.0-dev.1, whose document descriptor carries `deleteAfter` and `storage`.
 - CI, the integration tests and the Release workflow run the API contract
   v0.25.0, which adds the `render.preview` and `auth.whoami` cases (see Added)
