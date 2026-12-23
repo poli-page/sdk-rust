@@ -8,7 +8,13 @@ use std::pin::Pin;
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
+    let total = stream_invoice(&client).await?;
+    println!("Streamed {total} bytes");
+    Ok(())
+}
 
+/// Returns the number of bytes streamed.
+pub async fn stream_invoice(client: &PoliPage) -> Result<usize, poli_page::Error> {
     let stream = client
         .render
         .pdf_stream(RenderInput {
@@ -19,13 +25,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .await?;
 
-    // Pipe directly into an HTTP response, an S3 upload, or any other sink.
+    // `stream` implements `futures_core::Stream<Item = Result<bytes::Bytes, Error>>`.
+    // Pipe it into an HTTP response, an S3 upload, or any other sink.
     let mut stream = std::pin::pin!(stream);
     let mut total = 0usize;
     while let Some(chunk) = poll_fn(|cx| Pin::new(&mut stream).poll_next(cx)).await {
         let chunk = chunk?;
         total += chunk.len();
     }
-    println!("Streamed {} bytes", total);
-    Ok(())
+    Ok(total)
 }

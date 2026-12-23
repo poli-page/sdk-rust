@@ -47,20 +47,27 @@ The SDK ships both an async client (default) and an optional blocking wrapper. P
 
 #### Render the welcome template
 
-```rust,no_run
+<!-- example: examples/docs/quick-start.rs -->
+```rust
 use poli_page::{PoliPage, RenderInput};
 use serde_json::json;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
+    render_welcome(&client).await
+}
 
-    let pdf = client.render.pdf(RenderInput {
-        project: "getting-started".into(),
-        template: "welcome".into(),
-        data: json!({ "name": "SDK Demo" }),
-        ..Default::default()
-    }).await?;
+pub async fn render_welcome(client: &PoliPage) -> Result<(), Box<dyn std::error::Error>> {
+    let pdf = client
+        .render
+        .pdf(RenderInput {
+            project: "getting-started".into(),
+            template: "welcome".into(),
+            data: json!({ "name": "SDK Demo" }),
+            ..Default::default()
+        })
+        .await?;
     // pdf is `bytes::Bytes`
     std::fs::write("welcome.pdf", &pdf)?;
     Ok(())
@@ -75,52 +82,69 @@ To try a template or raw HTML without an API key, use the playground at [play.po
 
 #### Write a PDF to disk
 
-```rust,no_run
+<!-- example: examples/docs/quick-start-to-file.rs -->
+```rust
 use poli_page::{PoliPage, RenderInput};
 use serde_json::json;
 
-# async fn run() -> Result<(), Box<dyn std::error::Error>> {
-let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
-poli_page::render_to_file(
-    &client,
-    RenderInput {
-        project: "getting-started".into(),
-        template: "welcome".into(),
-        data: json!({ "name": "SDK Demo" }),
-        ..Default::default()
-    },
-    "./welcome.pdf",
-).await?;
-# Ok(()) }
+pub async fn save_welcome(client: &PoliPage) -> Result<(), poli_page::Error> {
+    poli_page::render_to_file(
+        client,
+        RenderInput {
+            project: "getting-started".into(),
+            template: "welcome".into(),
+            data: json!({ "name": "SDK Demo" }),
+            ..Default::default()
+        },
+        "./welcome.pdf",
+    )
+    .await
+}
 ```
 
 `render_to_file` streams response bytes directly to disk (bounded memory). It creates parent directories if missing and writes to a temporary file next to the target (`.<name>.<random>.part`), renamed over the target once the PDF is complete: a failed call leaves an existing file as it was and creates no file. A symbolic link at the target is resolved first, so the file it points to is replaced and the link stays a link. An existing file keeps its permission mode; its owner and hard links do not survive the rename, which makes a new file. A target that is not a regular file (a directory, a FIFO, a device) or is read-only is refused with `io_error` before the render and left as it is. When the file cannot be written, the error is `io_error` (`Failed to write PDF: <path>: <reason>`, naming the path you gave, the `std::io::Error` as `source()`).
 
 #### Stream — for large PDFs or piping to S3 / HTTP responses
 
-```rust,no_run
+<!-- example: examples/render-pdf-stream.rs -->
+```rust
+//! Demonstrates: client.render.pdf_stream(input) — bounded-memory streaming.
+use futures_core::Stream;
 use poli_page::{PoliPage, RenderInput};
 use serde_json::json;
 use std::future::poll_fn;
 use std::pin::Pin;
-use futures_core::Stream;
 
-# async fn run() -> Result<(), Box<dyn std::error::Error>> {
-let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
-let mut stream = std::pin::pin!(client.render.pdf_stream(RenderInput {
-    project: "billing".into(),
-    template: "invoice".into(),
-    data: json!({ "invoiceNumber": "INV-001" }),
-    ..Default::default()
-}).await?);
-
-// stream implements `futures_core::Stream<Item = Result<bytes::Bytes, Error>>`
-while let Some(chunk) = poll_fn(|cx| Pin::new(&mut stream).poll_next(cx)).await {
-    let chunk = chunk?;
-    // forward to your sink — S3 upload, HTTP body, etc.
-    # let _ = chunk;
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
+    let total = stream_invoice(&client).await?;
+    println!("Streamed {total} bytes");
+    Ok(())
 }
-# Ok(()) }
+
+/// Returns the number of bytes streamed.
+pub async fn stream_invoice(client: &PoliPage) -> Result<usize, poli_page::Error> {
+    let stream = client
+        .render
+        .pdf_stream(RenderInput {
+            project: "billing".into(),
+            template: "invoice".into(),
+            data: json!({ "invoiceNumber": "INV-001", "total": 1280 }),
+            ..Default::default()
+        })
+        .await?;
+
+    // `stream` implements `futures_core::Stream<Item = Result<bytes::Bytes, Error>>`.
+    // Pipe it into an HTTP response, an S3 upload, or any other sink.
+    let mut stream = std::pin::pin!(stream);
+    let mut total = 0usize;
+    while let Some(chunk) = poll_fn(|cx| Pin::new(&mut stream).poll_next(cx)).await {
+        let chunk = chunk?;
+        total += chunk.len();
+    }
+    Ok(total)
+}
 ```
 
 (Or `cargo add futures-util` and call `stream.next().await` if you'd rather not hand-roll `poll_fn`.)
@@ -154,20 +178,26 @@ For sync callers (short scripts, CLI tools, callers from a non-async host), opt 
 poli-page = { version = "0.19", features = ["blocking"] }
 ```
 
-```rust,no_run
-use poli_page::{RenderInput, blocking::PoliPage};
+<!-- example: examples/docs/blocking-quick-start.rs -->
+```rust
+use poli_page::{blocking::PoliPage, RenderInput};
 use serde_json::json;
 
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
-let pdf = client.render.pdf(RenderInput {
-    project: "getting-started".into(),
-    template: "welcome".into(),
-    data: json!({ "name": "SDK Demo" }),
-    ..Default::default()
-})?;
-std::fs::write("welcome.pdf", &pdf)?;
-# Ok(()) }
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
+    render_welcome(&client)
+}
+
+pub fn render_welcome(client: &PoliPage) -> Result<(), Box<dyn std::error::Error>> {
+    let pdf = client.render.pdf(RenderInput {
+        project: "getting-started".into(),
+        template: "welcome".into(),
+        data: json!({ "name": "SDK Demo" }),
+        ..Default::default()
+    })?;
+    std::fs::write("welcome.pdf", &pdf)?;
+    Ok(())
+}
 ```
 
 The blocking client owns a single-threaded tokio runtime and forwards each method through `runtime.block_on(...)` — same code path as the async surface, no protocol differences.
@@ -176,37 +206,43 @@ The blocking client owns a single-threaded tokio runtime and forwards each metho
 
 Every render produces a stored document, accessible via `document_id` for later download or thumbnails. `render.pdf` and `render.pdf_stream` are conveniences that chain a presigned-URL fetch internally to return bytes; `render.document` returns just the descriptor (skip the auto-download when you'll fetch the bytes later).
 
-```rust,no_run
+<!-- example: examples/docs/stored-documents.rs -->
+```rust
 use poli_page::{PoliPage, RenderInput, RenderMetadata, ThumbnailOptions};
 use serde_json::json;
 
-# async fn run() -> Result<(), Box<dyn std::error::Error>> {
-let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
-// 1. Render and store
-let mut metadata = RenderMetadata::new();
-metadata.insert("customerId".into(), "cust_123".into());
-let doc = client.render.document(RenderInput {
-    project: "billing".into(),
-    template: "invoice".into(),
-    data: json!({ "invoiceNumber": "INV-001" }),
-    metadata: Some(metadata),
-    ..Default::default()
-}).await?;
-// doc.document_id, doc.environment, doc.page_count, doc.size_bytes, doc.presigned_pdf_url, doc.metadata, …
+pub async fn store_and_reuse(client: &PoliPage) -> Result<(), poli_page::Error> {
+    // 1. Render and store
+    let mut metadata = RenderMetadata::new();
+    metadata.insert("customerId".into(), "cust_123".into());
+    let doc = client
+        .render
+        .document(RenderInput {
+            project: "billing".into(),
+            template: "invoice".into(),
+            data: json!({ "invoiceNumber": "INV-001" }),
+            metadata: Some(metadata),
+            ..Default::default()
+        })
+        .await?;
+    // doc.document_id, doc.environment, doc.page_count, doc.size_bytes, doc.presigned_pdf_url, doc.metadata, …
 
-// 2. Later, fetch a fresh presigned URL + download
-let fresh = client.documents.get(&doc.document_id).await?;
-let pdf = fresh.download_pdf().await?;
+    // 2. Later, fetch a fresh presigned URL + download
+    let fresh = client.documents.get(&doc.document_id).await?;
+    let pdf = fresh.download_pdf().await?;
 
-// 3. Generate thumbnails (`None` uses the API defaults: width 400, JPEG)
-let thumbs = client
-    .documents
-    .thumbnails(&doc.document_id, Some(ThumbnailOptions::new().width(320)))
-    .await?;
+    // 3. Generate thumbnails (`None` uses the API defaults: width 400, JPEG)
+    let thumbs = client
+        .documents
+        .thumbnails(&doc.document_id, Some(ThumbnailOptions::new().width(320)))
+        .await?;
 
-// 4. When done, soft-delete (deleting it again also succeeds)
-client.documents.delete(&doc.document_id).await?;
-# let _ = (pdf, thumbs); Ok(()) }
+    // 4. When done, soft-delete (deleting it again also succeeds)
+    client.documents.delete(&doc.document_id).await?;
+
+    println!("{} bytes, {} thumbnail(s)", pdf.len(), thumbs.len());
+    Ok(())
+}
 ```
 
 The presigned URL has a 15-minute TTL. If `download_pdf()` fails with `Error::Download { status: Some(403), .. }`, call `documents.get(id)` to refresh and retry. A document rendered in `sandbox` expires 30 days after creation.
@@ -215,24 +251,27 @@ The presigned URL has a 15-minute TTL. If `download_pdf()` fails with `Error::Do
 
 Every document records the SHA-256 of its PDF. `DocumentDescriptor::sha256` carries it (`None` from an API older than 0.19, or when no hash was recorded). Two methods turn it into a proof, and two helpers check a PDF you hold:
 
-```rust,no_run
+<!-- example: examples/docs/document-integrity.rs -->
+```rust
 use poli_page::PoliPage;
 
-# async fn run() -> Result<(), Box<dyn std::error::Error>> {
-let client = PoliPage::new(std::env::var("POLI_PAGE_API_KEY")?)?;
+pub async fn check_integrity(client: &PoliPage) -> Result<(), poli_page::Error> {
+    // The proof of a document's generation: the recorded hashes, and the same
+    // payload signed by Poli Page as a compact JWS.
+    let result = client.documents.proof("doc_abc123").await?;
+    println!(
+        "{} {}",
+        result.proof.hashes.pdf_sha256, result.proof.document.state
+    );
 
-// The proof of a document's generation: the recorded hashes, and the same
-// payload signed by Poli Page as a compact JWS.
-let result = client.documents.proof("doc_abc123").await?;
-println!("{} {}", result.proof.hashes.pdf_sha256, result.proof.document.state);
-
-// Does this PDF come from Poli Page? The hash is computed here: the file is
-// never uploaded.
-let found = client.documents.verify_file("invoice.pdf").await?;
-for m in &found.matches {
-    println!("{} ({})", m.document_id, m.state);
+    // Does this PDF come from Poli Page? The hash is computed here: the file is
+    // never uploaded.
+    let found = client.documents.verify_file("invoice.pdf").await?;
+    for m in &found.matches {
+        println!("{} ({})", m.document_id, m.state);
+    }
+    Ok(())
 }
-# Ok(()) }
 ```
 
 - `documents.proof(id)` returns `DocumentProofResult { proof, jws }`. It also answers for a deleted or expired document (`proof.document.state` is `available`, `deleted` or `expired`). A document with no recorded hash gets `404 PROOF_NOT_AVAILABLE`.
@@ -286,18 +325,19 @@ All methods are mirrored on `blocking::PoliPage` / `blocking::Render` / `blockin
 
 Use the builder for non-default options:
 
-```rust,no_run
-use std::time::Duration;
+<!-- example: examples/docs/client-options.rs -->
+```rust
 use poli_page::PoliPage;
+use std::time::Duration;
 
-# fn run() -> Result<(), poli_page::Error> {
-let client = PoliPage::builder()
-    .api_key(std::env::var("POLI_PAGE_API_KEY").unwrap())
-    .max_retries(3)
-    .retry_delay(Duration::from_millis(500))
-    .timeout(Duration::from_secs(60))
-    .build()?;
-# let _ = client; Ok(()) }
+pub fn client_with_options() -> Result<PoliPage, poli_page::Error> {
+    PoliPage::builder()
+        .api_key(std::env::var("POLI_PAGE_API_KEY").unwrap())
+        .max_retries(3)
+        .retry_delay(Duration::from_millis(500))
+        .timeout(Duration::from_secs(60))
+        .build()
+}
 ```
 
 | Option | Type | Default | Description |
@@ -314,19 +354,22 @@ let client = PoliPage::builder()
 
 The SDK returns a single `Error` enum for every failure (API errors, network failures, timeouts, download failures, invalid responses, file write failures, builder validation):
 
-```rust,no_run
+<!-- example: examples/docs/error-handling.rs -->
+```rust
 use poli_page::{Error, PoliPage, RenderInput};
-# async fn run(client: PoliPage, input: RenderInput) -> Result<(), Error> {
-match client.render.pdf(input).await {
-    Ok(pdf) => { /* … */ }
-    Err(err) if err.is_auth_error()       => { /* refresh credentials */ }
-    Err(err) if err.is_rate_limit_error() => { /* queue for later */ }
-    Err(err) if err.is_validation_error() => { eprintln!("bad input: {err}"); }
-    Err(err) if err.is_network_error()    => { eprintln!("network/timeout: {err}"); }
-    Err(Error::NotFound { code, .. })     => { eprintln!("not found: {code}"); }
-    Err(err)                              => { return Err(err); }
+
+pub async fn render_or_report(client: &PoliPage, input: RenderInput) -> Result<(), Error> {
+    match client.render.pdf(input).await {
+        Ok(pdf) => println!("{} bytes", pdf.len()),
+        Err(err) if err.is_auth_error() => { /* refresh credentials */ }
+        Err(err) if err.is_rate_limit_error() => { /* queue for later */ }
+        Err(err) if err.is_validation_error() => eprintln!("bad input: {err}"),
+        Err(err) if err.is_network_error() => eprintln!("network/timeout: {err}"),
+        Err(Error::NotFound { code, .. }) => eprintln!("not found: {code}"),
+        Err(err) => return Err(err),
+    }
+    Ok(())
 }
-# Ok(()) }
 ```
 
 Every API-error variant exposes `status()` (HTTP status), `code()` (the wire error code) and `request_id()` (the `X-Request-Id` header, invaluable for support). `message()` is the bare explanation: for SDK-side errors the exact text every Poli Page SDK uses (`apiKey is required`, `Network request failed`, `Request timed out after <ms>ms`, `Failed to download PDF: HTTP <status>`, `Failed to download PDF: timeout`, `Invalid response: HTTP <status> body is not JSON`, `Failed to write PDF: <path>: <reason>`, `Failed to read file: <path>: <reason>`, …), which is also their `Display`. `to_payload()` returns all four, with the bare message, as one `ErrorPayload` with exactly the keys `code`, `message`, `status` and `requestId` (`status` and `requestId` are `null` when unknown; `status` is 503 for `network_error`, 504 for `timeout` and 502 for `invalid_response`).
@@ -337,20 +380,22 @@ Four authentication and permission codes tell you what to do next, and none is r
 
 For not-found, lifecycle and billing failures, match the wire code directly:
 
-```rust,no_run
-use poli_page::{Error, error_codes};
+<!-- example: examples/docs/error-codes.rs -->
+```rust
+use poli_page::{error_codes, Error};
 
-# fn handle(err: &Error) {
-match err.code() {
-    error_codes::PROJECT_NOT_FOUND
-    | error_codes::PROJECT_NOT_IN_ENVIRONMENT => { /* the project is not published in this key's environment */ }
-    error_codes::TEMPLATE_NOT_FOUND           => { /* show 404 */ }
-    error_codes::ORGANIZATION_PAYMENT_GRACE   => { /* "Billing is past due." */ }
-    error_codes::ORGANIZATION_CANCELLED       => { /* "Subscription cancelled." */ }
-    error_codes::DOCUMENT_GONE                => { /* the document was deleted */ }
-    _ => { /* fall through to predicate-based handling above */ }
+pub fn handle(err: &Error) {
+    match err.code() {
+        error_codes::PROJECT_NOT_FOUND | error_codes::PROJECT_NOT_IN_ENVIRONMENT => {
+            /* the project is not published in this key's environment */
+        }
+        error_codes::TEMPLATE_NOT_FOUND => { /* show 404 */ }
+        error_codes::ORGANIZATION_PAYMENT_GRACE => { /* "Billing is past due." */ }
+        error_codes::ORGANIZATION_CANCELLED => { /* "Subscription cancelled." */ }
+        error_codes::DOCUMENT_GONE => { /* the document was deleted */ }
+        _ => { /* fall through to predicate-based handling above */ }
+    }
 }
-# }
 ```
 
 Unknown codes from a newer API pass through verbatim in `code()`.
@@ -359,15 +404,20 @@ Unknown codes from a newer API pass through verbatim in `code()`.
 
 Rust async cancellation is **drop-based**: dropping the future cancels the in-flight request. Combine with `tokio::time::timeout` for an external deadline:
 
-```rust,no_run
-use std::time::Duration;
+<!-- example: examples/docs/cancellation.rs -->
+```rust
 use poli_page::{PoliPage, RenderInput};
-# async fn run(client: PoliPage, input: RenderInput) -> Result<(), Box<dyn std::error::Error>> {
-let pdf = tokio::time::timeout(
-    Duration::from_secs(10),
-    client.render.pdf(input),
-).await??; // outer `?` for Elapsed, inner `?` for the SDK Error
-# let _ = pdf; Ok(()) }
+use std::time::Duration;
+
+pub async fn render_with_deadline(
+    client: &PoliPage,
+    input: RenderInput,
+) -> Result<(), Box<dyn std::error::Error>> {
+    // The outer `?` is for `Elapsed`, the inner one for the SDK `Error`.
+    let pdf = tokio::time::timeout(Duration::from_secs(10), client.render.pdf(input)).await??;
+    println!("{} bytes", pdf.len());
+    Ok(())
+}
 ```
 
 Per-attempt timeout is set via the builder's `timeout(Duration)`. Mid-retry sleeps are also cancellable for free — dropping the future stops the `tokio::time::sleep`.
@@ -376,8 +426,11 @@ Per-attempt timeout is set via the builder's `timeout(Duration)`. Mid-retry slee
 
 The SDK emits structured `tracing` spans and events out of the box. Add a subscriber to your binary:
 
-```rust,no_run
-tracing_subscriber::fmt::init();
+<!-- example: examples/docs/tracing.rs -->
+```rust
+pub fn init_tracing() {
+    tracing_subscriber::fmt::init();
+}
 ```
 
 Each HTTP attempt creates a `polipage.request` span with `method`, `url`, `attempt`, and `request_id` (recorded once the response arrives, on success or error). The `request_id` field appears on both happy-path and error spans — log correlation works on the 99% case, not just on failures.
@@ -403,17 +456,27 @@ The second-hop presigned-URL fetch (for `render.pdf` / `render.pdf_stream` / `Do
 
 `RenderInput` is a struct and the only input of `render.pdf`, `render.pdf_stream`, `render.document`, `render.preview` and `render_to_file`:
 
-```rust,ignore
-pub struct RenderInput {
-    pub project: String,
-    pub template: String,
-    pub data: serde_json::Value,
-    pub format: Option<PageFormat>,
-    pub orientation: Option<Orientation>,
-    pub locale: Option<String>,
-    pub metadata: Option<RenderMetadata>,
-    pub idempotency_key: Option<String>, // sent as the Idempotency-Key header
-    pub timeout: Option<Duration>,       // per-call timeout, not sent
+<!-- example: examples/docs/render-input.rs -->
+```rust
+use poli_page::{Orientation, PageFormat, RenderInput, RenderMetadata};
+use serde_json::json;
+use std::time::Duration;
+
+/// Every field of `RenderInput`.
+pub fn every_field() -> RenderInput {
+    let mut metadata = RenderMetadata::new();
+    metadata.insert("customerId".into(), "cust_123".into());
+    RenderInput {
+        project: "billing".into(),
+        template: "invoice".into(),
+        data: json!({ "invoiceNumber": "INV-001" }),
+        format: Some(PageFormat::A4),
+        orientation: Some(Orientation::Landscape),
+        locale: Some("fr-FR".into()),
+        metadata: Some(metadata),
+        idempotency_key: Some("invoice-INV-001".into()), // the Idempotency-Key header
+        timeout: Some(Duration::from_secs(90)),          // per-call timeout, not sent
+    }
 }
 ```
 
