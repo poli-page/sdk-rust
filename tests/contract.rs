@@ -1,9 +1,9 @@
 //! Conformance with the Poli Page API contract
 //! (<https://github.com/poli-page/api-contract>).
 //!
-//! CI copies the pinned `contract.json` with the `poli-page/api-contract`
-//! action and sets `POLI_CONTRACT` to its path. Every `kind: "sdk"` case runs
-//! as its own test, named by the case id, against a local HTTP/1.1 server on
+//! CI downloads the `contract.json` of the commit `api-contract.pin` names and
+//! sets `POLI_CONTRACT` to its path. Every `kind: "sdk"` case runs as its own
+//! test, named by the case id, against a local HTTP/1.1 server on
 //! `127.0.0.1:0` that answers the case's `responses` in order (`drop` closes
 //! the connection, `hang` never answers) and records each request. The test
 //! then compares the recorded requests, the `on_request` / `on_retry` events
@@ -11,15 +11,14 @@
 //! lower bounds in integer milliseconds: gaps between requests are measured on
 //! the server, a call's own duration (`minCallMs`) on the test's monotonic clock.
 //!
-//! `tests/contract-skip.json` maps the case ids allowed to fail to the
-//! reason. A listed case that passes, a listed id the contract does not have,
-//! or a listed case that does not run here fails the run.
+//! No case is allowed to fail or to be left out: a full run also fails unless
+//! the ids that passed are all the contract's `sdk` ids, minus those whose
+//! `requires` this SDK does not have (see `not_run_reason`).
 //!
 //! Locally: `POLI_CONTRACT=/path/to/contract.json cargo test --test contract`.
-//! Without it the suite is skipped, except when `CI` is set, where a missing
-//! contract is an error.
+//! A missing `POLI_CONTRACT` is an error.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -38,10 +37,10 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
 
 // ---------------------------------------------------------------------------
-// Contract format 2 (README of poli-page/api-contract)
+// Contract format 3 (README of poli-page/api-contract)
 // ---------------------------------------------------------------------------
 
-const KNOWN_FORMAT_VERSION: u64 = 2;
+const KNOWN_FORMAT_VERSION: u64 = 3;
 
 /// This SDK's name in `policy.cancellationSdks`.
 const SDK_NAME: &str = "rust";
@@ -79,7 +78,8 @@ struct Contract {
 #[serde(rename_all = "camelCase")]
 struct Policy {
     cancellation_sdks: Vec<String>,
-    normalizations: Vec<Normalization>,
+    /// The ids of what a test may normalize before comparing.
+    normalizations: Vec<String>,
     /// The keys of the body an integration answers an error with:
     /// `Error::to_payload()`.
     impl_error_body: Option<Vec<String>>,
@@ -99,14 +99,8 @@ struct SdkErrorPolicy {
 }
 
 #[derive(Deserialize)]
-struct Normalization {
-    id: String,
-}
-
-#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SdkCase {
-    requires: Option<String>,
     api_key: Option<String>,
     options: ClientOptions,
     call: SdkCall,
@@ -154,24 +148,6 @@ fn load_contract(path: &str) -> Result<Contract, String> {
         ));
     }
     serde_json::from_value(raw).map_err(|e| format!("{path}: unexpected contract shape: {e}"))
-}
-
-fn load_skip_list() -> Result<BTreeMap<String, String>, String> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/contract-skip.json");
-    let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
-    let raw: Map<String, Value> = serde_json::from_str(&text).map_err(|e| {
-        format!("tests/contract-skip.json must be an object of case id to reason: {e}")
-    })?;
-    let mut skip = BTreeMap::new();
-    for (id, reason) in raw {
-        match reason.as_str() {
-            Some(reason) if !reason.trim().is_empty() => {
-                skip.insert(id, reason.to_owned());
-            }
-            _ => return Err(format!("tests/contract-skip.json: \"{id}\" needs a reason")),
-        }
-    }
-    Ok(skip)
 }
 
 // ---------------------------------------------------------------------------
@@ -530,9 +506,10 @@ fn bytes_value(data: &[u8]) -> Value {
     json!({ "sha256": hex, "length": data.len() })
 }
 
-/// N-DESCRIPTOR: the fields of sdk-specification.md §7.1.
+/// N-DESCRIPTOR: the fields of sdk-specification.md §7.1. An empty `storage`
+/// (the API sent none) is left out, and a `None` `delete_after` with it.
 fn descriptor_value(d: &DocumentDescriptor) -> Value {
-    json!({
+    let mut value = json!({
         "documentId": d.document_id,
         "organizationId": d.organization_id,
         "projectId": d.project_id,
@@ -551,7 +528,17 @@ fn descriptor_value(d: &DocumentDescriptor) -> Value {
         "metadata": d.metadata,
         "presignedPdfUrl": d.presigned_pdf_url,
         "expiresAt": d.expires_at,
-    })
+        "deleteAfter": d.delete_after,
+        "storage": d.storage,
+    });
+    if d.storage.is_empty() {
+        let fields = value.as_object_mut().expect("an object");
+        fields.remove("storage");
+        if d.delete_after.is_none() {
+            fields.remove("deleteAfter");
+        }
+    }
+    value
 }
 
 /// N-PROOF: `{ proof, jws }` with the fields of sdk-specification.md §7.7.
@@ -957,10 +944,6 @@ fn compare(what: &str, actual: &Value, expected: &Value, failures: &mut Vec<Stri
 }
 
 async fn run_case(c: &SdkCase) -> Result<(), String> {
-    match c.requires.as_deref() {
-        None | Some("cancellation") => {}
-        Some(other) => return Err(format!("unknown case requirement: {other}")),
-    }
     if c.call.cancel_after_ms.is_some() {
         return Err("call.cancelAfterMs needs cancellation, which this SDK does not run".into());
     }
@@ -1100,32 +1083,62 @@ fn failing(name: &str, message: String) -> Trial {
     Trial::test(name, move || Err(Failed::from(message)))
 }
 
-fn trials() -> Vec<Trial> {
+/// Why a case does not run in this SDK, from its `requires`; `None` when it
+/// runs.
+fn not_run_reason(
+    requires: &Value,
+    runs_cancellation: bool,
+) -> Result<Option<&'static str>, String> {
+    match typed::<Option<String>>(requires, "requires")?.as_deref() {
+        None => Ok(None),
+        Some("cancellation") if runs_cancellation => Ok(None),
+        Some("cancellation") => Ok(Some(
+            "needs cancellation, rust is not in policy.cancellationSdks",
+        )),
+        // The contract's README names the SDKs that reject an empty `project`
+        // before any request; rust is not one.
+        Some("localProjectCheck") => Ok(Some(
+            "needs a local project check, which this SDK does not do",
+        )),
+        Some(other) => Err(format!("unknown case requirement: {other}")),
+    }
+}
+
+/// Case ids: those that must pass, or those that did.
+type Ids = BTreeSet<String>;
+
+/// The required ids a full run did not see pass. A filtered, listed or
+/// benchmark run leaves cases out on purpose, so none is missing from it.
+fn not_passed<'a>(
+    required: &'a Ids,
+    passed: &Ids,
+    args: &Arguments,
+    filtered_out: u64,
+) -> Vec<&'a String> {
+    if filtered_out > 0 || args.list || args.bench {
+        return Vec::new();
+    }
+    required.iter().filter(|id| !passed.contains(*id)).collect()
+}
+
+/// The tests, and the case ids that must all be in `passed` once they ran.
+fn trials(passed: &Arc<Mutex<Ids>>) -> (Vec<Trial>, Ids) {
+    let mut required = Ids::new();
     let Some(path) = std::env::var("POLI_CONTRACT")
         .ok()
         .filter(|p| !p.is_empty())
     else {
-        if std::env::var("CI").is_ok_and(|v| !v.is_empty()) {
-            return vec![failing(
-                "api_contract::poli_contract_is_set",
-                "POLI_CONTRACT is not set: in CI the \"API contract\" step must provide \
-                 contract.json (poli-page/api-contract action, output `path`)"
-                    .into(),
-            )];
-        }
-        return vec![Trial::test(
-            "api_contract (skipped: set POLI_CONTRACT to a contract.json path)",
-            || Ok(()),
-        )
-        .with_ignored_flag(true)];
+        let missing = failing(
+            "api_contract::poli_contract_is_set",
+            "POLI_CONTRACT is not set: give it the path of the contract.json of the commit \
+             api-contract.pin names (CI: the \"API contract\" step, output `path`)"
+                .into(),
+        );
+        return (vec![missing], required);
     };
     let contract = match load_contract(&path) {
         Ok(c) => c,
-        Err(e) => return vec![failing("api_contract::load", e)],
-    };
-    let skip = match load_skip_list() {
-        Ok(s) => s,
-        Err(e) => return vec![failing("api_contract::skip_list", e)],
+        Err(e) => return (vec![failing("api_contract::load", e)], required),
     };
     let runs_cancellation = contract
         .policy
@@ -1134,8 +1147,7 @@ fn trials() -> Vec<Trial> {
         .any(|s| s == SDK_NAME);
 
     let mut trials = Vec::new();
-    let mut runnable: Vec<String> = Vec::new();
-    let mut ids: Vec<String> = Vec::new();
+    let mut sdk_count = 0;
     let mut unknown_kinds = Vec::new();
     for raw in &contract.cases {
         let kind = raw["kind"].as_str().unwrap_or("<none>");
@@ -1148,49 +1160,40 @@ fn trials() -> Vec<Trial> {
                 continue;
             }
         }
-        ids.push(id.clone());
-        let case: SdkCase = match serde_json::from_value(raw.clone()) {
-            Ok(c) => c,
-            Err(e) => {
-                trials.push(failing(&id, format!("cannot read the case: {e}")));
-                continue;
-            }
-        };
-        // Any placeholder anywhere in the case, answers never served
-        // included, must be one the contract defines.
-        if let Err(e) = substitute(raw, "http://127.0.0.1:1") {
-            trials.push(failing(&id, e));
-            continue;
-        }
-        if case.requires.as_deref() == Some("cancellation") && !runs_cancellation {
+        sdk_count += 1;
+        let not_run = not_run_reason(&raw["requires"], runs_cancellation);
+        if let Ok(Some(reason)) = not_run {
             trials.push(
                 Trial::test(&id, || Ok(()))
-                    .with_kind("needs cancellation, rust is not in policy.cancellationSdks")
+                    .with_kind(reason)
                     .with_ignored_flag(true),
             );
             continue;
         }
-        runnable.push(id.clone());
-        match skip.get(&id).cloned() {
-            None => trials.push(Trial::test(&id, move || {
-                run_case_blocking(&case).map_err(Failed::from)
-            })),
-            Some(reason) => {
-                let id2 = id.clone();
-                trials.push(
-                    Trial::test(&id, move || match run_case_blocking(&case) {
-                        Ok(()) => Err(Failed::from(format!(
-                            "{id2} passes now: remove it from tests/contract-skip.json"
-                        ))),
-                        Err(_) => Ok(()),
-                    })
-                    .with_kind(format!("expected to fail: {reason}")),
-                );
+        required.insert(id.clone());
+        // Any placeholder anywhere in the case, answers never served
+        // included, must be one the contract defines.
+        let case = not_run.and_then(|_| {
+            substitute(raw, "http://127.0.0.1:1")?;
+            serde_json::from_value::<SdkCase>(raw.clone())
+                .map_err(|e| format!("cannot read the case: {e}"))
+        });
+        match case {
+            Err(e) => trials.push(failing(&id, e)),
+            Ok(case) => {
+                let (passed, passed_id) = (Arc::clone(passed), id.clone());
+                trials.push(Trial::test(&id, move || {
+                    run_case_blocking(&case)?;
+                    passed
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert(passed_id);
+                    Ok(())
+                }));
             }
         }
     }
 
-    let sdk_count = ids.len();
     trials.push(Trial::test(
         "api_contract::has_sdk_cases_and_known_kinds",
         move || {
@@ -1206,12 +1209,15 @@ fn trials() -> Vec<Trial> {
             Ok(())
         },
     ));
-    let allowed: Vec<String> = contract
-        .policy
-        .normalizations
-        .into_iter()
-        .map(|n| n.id)
-        .collect();
+    trials.push(Trial::test(
+        "api_contract::a_full_run_needs_every_required_id",
+        || full_run_needs_every_required_id().map_err(Failed::from),
+    ));
+    trials.push(Trial::test(
+        "api_contract::requires_decides_whether_a_case_runs",
+        || requires_decides_whether_a_case_runs().map_err(Failed::from),
+    ));
+    let allowed = contract.policy.normalizations;
     trials.push(Trial::test(
         "api_contract::normalizations_are_allowed",
         move || {
@@ -1236,30 +1242,61 @@ fn trials() -> Vec<Trial> {
         "api_contract::to_payload_matches_the_policy",
         move || to_payload_matches(policy).map_err(Failed::from),
     ));
-    trials.push(Trial::test("api_contract::skip_list_ids_run_here", move || {
-        let stale: Vec<&String> = skip.keys().filter(|id| !ids.contains(id)).collect();
-        let idle: Vec<&String> = skip
-            .keys()
-            .filter(|id| ids.contains(id) && !runnable.contains(id))
-            .collect();
-        let mut problems = Vec::new();
-        if !stale.is_empty() {
-            problems.push(format!(
-                "ids the contract does not have, remove them from tests/contract-skip.json: {stale:?}"
-            ));
+    (trials, required)
+}
+
+/// `not_passed` only reports something once a required case is left out,
+/// which the suite as it is never does.
+fn full_run_needs_every_required_id() -> Result<(), String> {
+    let ids = |names: &[&str]| names.iter().map(|&n| n.to_owned()).collect::<Ids>();
+    let full = Arguments::default();
+    let list = Arguments {
+        list: true,
+        ..Arguments::default()
+    };
+    let bench = Arguments {
+        bench: true,
+        ..Arguments::default()
+    };
+    let required = ids(&["a", "b"]);
+    let table: [(&Arguments, u64, &[&str], &[&str]); 5] = [
+        (&full, 0, &["a"], &["b"]),
+        (&full, 0, &["a", "b"], &[]),
+        (&full, 1, &["a"], &[]),
+        (&list, 0, &[], &[]),
+        (&bench, 0, &[], &[]),
+    ];
+    for (row, (args, filtered_out, passed, want)) in table.into_iter().enumerate() {
+        let passed = ids(passed);
+        let got = not_passed(&required, &passed, args, filtered_out);
+        if got != want {
+            return Err(format!("row {row}: missing {got:?}, not {want:?}"));
         }
-        if !idle.is_empty() {
-            problems.push(format!(
-                "cases that do not run in this SDK, remove them from tests/contract-skip.json: {idle:?}"
-            ));
+    }
+    Ok(())
+}
+
+fn requires_decides_whether_a_case_runs() -> Result<(), String> {
+    // (requires, rust runs cancellation, runs / left out / fails)
+    let table = [
+        (Value::Null, false, "runs"),
+        (json!("cancellation"), true, "runs"),
+        (json!("cancellation"), false, "left out"),
+        (json!("localProjectCheck"), false, "left out"),
+        (json!("telepathy"), false, "fails"),
+        (json!(["cancellation"]), false, "fails"),
+    ];
+    for (requires, runs_cancellation, want) in table {
+        let got = match not_run_reason(&requires, runs_cancellation) {
+            Ok(None) => "runs",
+            Ok(Some(_)) => "left out",
+            Err(_) => "fails",
+        };
+        if got != want {
+            return Err(format!("requires {requires}: {got}, not {want}"));
         }
-        if problems.is_empty() {
-            Ok(())
-        } else {
-            Err(problems.join("\n").into())
-        }
-    }));
-    trials
+    }
+    Ok(())
 }
 
 /// An error of each SDK code the policy names, built the way the SDK builds
@@ -1386,5 +1423,19 @@ fn to_payload_matches(policy: PayloadPolicy) -> Result<(), String> {
 
 fn main() {
     let args = Arguments::from_args();
-    libtest_mimic::run(&args, trials()).exit();
+    let passed = Arc::default();
+    let (trials, required) = trials(&passed);
+    let conclusion = libtest_mimic::run(&args, trials);
+    let passed = passed.lock().unwrap_or_else(PoisonError::into_inner);
+    let missing = not_passed(&required, &passed, &args, conclusion.num_filtered_out);
+    if !missing.is_empty() {
+        eprintln!(
+            "{} of the {} contract cases to run did not pass: {missing:?}",
+            missing.len(),
+            required.len()
+        );
+        // libtest's exit code for a failed run.
+        std::process::exit(101);
+    }
+    conclusion.exit();
 }

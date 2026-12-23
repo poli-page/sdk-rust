@@ -20,10 +20,14 @@ Every Phase-1+ commit in the history follows that pattern.
 The repo uses `rust-toolchain.toml` to pin the stable channel, so the
 right toolchain installs automatically the first time you `cargo` anything.
 
+Both `cargo test` commands below also run the API contract tests, which fail
+without `POLI_CONTRACT`: set it first (see
+[API contract tests](#api-contract-tests)).
+
 ```bash
 cargo fmt --all                                            # format
 cargo clippy --all-targets --all-features -- -D warnings   # lint
-cargo test --all-features                                  # unit + doctests + wiremock
+cargo test --all-features                                  # unit + doctests + wiremock + API contract
 cargo doc --no-deps --all-features                         # check the rustdoc
 ```
 
@@ -46,20 +50,24 @@ dep versions that have silently bumped past 1.93 and mask the regression.
 
 ## API contract tests
 
-CI also runs `tests/contract.rs` against the
+`cargo test` also runs `tests/contract.rs` against the
 [Poli Page API contract](https://github.com/poli-page/api-contract), pinned by
 commit in `api-contract.pin`: every SDK case of `contract.json` runs
-as its own test, named by the case id, against a local mock server. Without
-`POLI_CONTRACT` the suite is skipped locally (and fails when `CI` is set). To
-run it, download that version's `contract.json` and run:
+as its own test, named by the case id, against a local mock server. It fails
+without `POLI_CONTRACT`, so download the pinned `contract.json` and export its
+path first:
 
 ```bash
-POLI_CONTRACT=<path to contract.json> cargo test --all-features --test contract
+curl -fsSL -o /tmp/poli-page-contract.json \
+  "https://raw.githubusercontent.com/poli-page/api-contract/$(cut -d' ' -f1 api-contract.pin)/contract.json"
+export POLI_CONTRACT=/tmp/poli-page-contract.json
+cargo test --all-features --test contract
 ```
 
-Case ids allowed to fail are listed, with the reason, in
-`tests/contract-skip.json`. `scripts/release.sh` downloads the pinned version
-unless `POLI_CONTRACT` is set.
+No case is allowed to fail: a full run also fails unless every SDK case passed,
+apart from those that need what this SDK does not have (cancellation, a local
+project check). `scripts/release.sh` downloads the pinned version unless
+`POLI_CONTRACT` is set.
 
 ## Pre-push hook
 
@@ -70,8 +78,9 @@ Install once:
 ```
 
 The hook runs `cargo fmt --check`, `cargo clippy -D warnings`, and
-`cargo test --all-features` on every `git push`. Skips integration
-tests by default; opt in with:
+`cargo test --all-features` on every `git push`, so `POLI_CONTRACT` must be
+set (see [API contract tests](#api-contract-tests)). Skips integration tests
+by default; opt in with:
 
 ```bash
 RUN_INTEGRATION=1 git push
