@@ -3,6 +3,7 @@
 This document records breaking changes between versions of `poli-page`
 and the upgrade path for downstream code. Before `1.0.0`, a breaking
 change bumps the minor version (`0.(x+1).0`), per Cargo's 0.x semver rules.
+Releases after `0.19.0` remove no public symbol before `1.0.0`.
 
 ## From 0.11.0 to 0.13.0
 

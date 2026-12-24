@@ -129,11 +129,14 @@ kept only as a local emergency fallback; the bootstrap of `0.9.0` (the
 first publish, which crates.io requires to be done by hand) is already
 behind us.
 
-1. Bump `version` in `Cargo.toml`.
+1. Check that `version` in `Cargo.toml` is the one to release (`main` already
+   carries the next one), and change it if not.
 2. Move `[Unreleased]` → `[X.Y.Z] - YYYY-MM-DD` in `CHANGELOG.md`. Keep the
    heading exactly `## [X.Y.Z] - YYYY-MM-DD` — the workflow extracts that
    section verbatim as the GitHub Release notes.
 3. If the release is breaking (a MAJOR, or a MINOR while on `0.x`), add a section to `MIGRATION.md`.
+   A MINOR removes no public symbol, on `0.x` too: that waits for a new major
+   ([RELEASING.md](RELEASING.md#versions)).
 4. Commit on `main`: `chore(release): vX.Y.Z`, push, and wait for `CI` to
    go green (`gh run watch`).
 5. Tag the same version and push the tag:
@@ -144,14 +147,17 @@ behind us.
    The tag is only the trigger — the version of record is `Cargo.toml`. The
    `verify` job refuses to publish if `vX.Y.Z` ≠ the `Cargo.toml` version,
    so always bump-commit *then* tag. It also refuses a tag whose
-   major.minor is not the pinned API contract's
-   (`scripts/check-contract-version.sh X.Y.Z` runs the same check locally).
+   major.minor is not the pinned API contract's, or that removes a public
+   symbol of the last release without a new major
+   (`scripts/check-contract-version.sh X.Y.Z` runs the same checks locally).
 6. Watch the run (`gh run watch` or the Actions tab). After `verify`
    passes, the `publish` job waits on the `crates-io-publish` environment
    for **your approval** — click *Review deployments → Approve*. On
    approval it publishes via OIDC and creates the Release.
 7. Confirm `https://docs.rs/poli-page/<version>` built (~5 minutes after
    publish).
+8. Set the next version on `main`: change `version` in `Cargo.toml` (the next
+   patch), run `cargo update --workspace` for `Cargo.lock`, and commit.
 
 No crates.io token is needed for normal releases. Trusted Publishing is
 configured on the crate (repo `poli-page/sdk-rust`, workflow `release.yml`,
