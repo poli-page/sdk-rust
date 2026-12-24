@@ -19,9 +19,10 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 ### Changed
 
 - CI, the integration tests and the Release workflow run the API contract
-  v0.29.0-dev.6 (contract format 4). The contract test now also runs the
-  contract's census: `cargo test` fails on a public method, param or error code
-  that is missing or extra, and needs `curl`, Python 3.9+ and the network.
+  v0.29.0-dev.6 (contract format 4). Its SDK cases are those of v0.29.0-dev.2,
+  so the SDK behaves the same. The contract test now also runs the contract's
+  census: `cargo test` fails on a public method, param or error code that is
+  missing or extra, and needs `curl`, Python 3.9+ and the network.
 - CI, the integration tests and the Release workflow run the API contract
   v0.29.0-dev.2 (contract format 3). Every SDK case that runs in this SDK must
   now pass: `tests/contract-skip.json` is gone, a full run fails unless all of
