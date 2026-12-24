@@ -22,11 +22,12 @@ pub fn download(files: &[&str], dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs the command `with` builds for `python3`, then, if that fails, for
-/// `python`: Windows has no `python3`.
+/// Runs the command `with` builds for `python3`, or for `python` where there is
+/// no `python3` (Windows).
 pub fn run_python(with: impl Fn(&str) -> Command) -> Result<(), String> {
-    run(&mut with("python3"))
-        .or_else(|first| run(&mut with("python")).map_err(|e| format!("{first}\n{e}")))
+    let has_python3 = output_of(Command::new("python3").arg("--version"))
+        .is_ok_and(|output| output.status.success());
+    run(&mut with(if has_python3 { "python3" } else { "python" }))
 }
 
 pub fn run(command: &mut Command) -> Result<(), String> {

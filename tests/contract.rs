@@ -1216,6 +1216,13 @@ fn trials(passed: &Arc<Mutex<Ids>>) -> (Vec<Trial>, Ids) {
         "api_docs::the_reference_covers_the_contract",
         move || docs::check(&docs_path).map_err(Failed::from),
     ));
+    trials.push(Trial::test("api_docs::a_failing_check_runs_once", || {
+        docs::runs_a_failing_python_command_once().map_err(Failed::from)
+    }));
+    trials.push(Trial::test(
+        "api_docs::a_shallow_clone_gets_the_history",
+        || docs::gets_the_history_of_a_shallow_clone().map_err(Failed::from),
+    ));
     trials.push(Trial::test(
         "api_census::surface_matches_the_contract",
         move || census::check(&path).map_err(Failed::from),

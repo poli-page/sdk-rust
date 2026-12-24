@@ -17,7 +17,7 @@ import {
 
 // Error tables: what each method can return, from `src/` (client.rs,
 // render.rs, documents.rs, fs.rs) and the API spec's routes. Every code must
-// be defined in the SDK; `buildMethodPages` checks it.
+// be in the census; `buildMethodPages` checks it.
 
 // Every HTTP call: `Error::Timeout` / `Error::Connection` (client.rs).
 const TRANSPORT = ['timeout', 'network_error'];
@@ -44,10 +44,16 @@ const RENDER_THEN_DOWNLOAD = [...RENDER, 'DOWNLOAD_FAILED'];
 // `GET /v1/documents/:id` and `/preview`: reads, so no write gate.
 const DOCUMENT_READ = ['DOCUMENT_NOT_FOUND', 'FORBIDDEN', 'DOCUMENT_GONE', ...ANY_V1_CALL, ...TRANSPORT];
 
-// `POST /v1/preview`: the render's codes, without the quota's (nothing is stored).
-const PREVIEW = RENDER.filter((code) => code !== 'QUOTA_EXCEEDED' && code !== 'OVERAGE_CAP_EXCEEDED');
-// `GET /v1/me`: a read with no storage behind it.
-const WHOAMI = [...ANY_V1_CALL.filter((code) => code !== 'STORAGE_ACCESS_DENIED'), ...TRANSPORT, ...JSON_ANSWER];
+// `POST /v1/preview`: the render's codes, without the quota's (nothing is stored)
+// and without `invalid_response` (the answer is HTML).
+const NOT_IN_PREVIEW = ['QUOTA_EXCEEDED', 'OVERAGE_CAP_EXCEEDED', ...JSON_ANSWER];
+const PREVIEW = RENDER.filter((code) => !NOT_IN_PREVIEW.includes(code));
+// `GET /v1/me`: a read with no storage behind it. The codes `whoami`'s doc
+// comment names which the census has, and those of any call.
+const WHOAMI = [
+  'API_KEY_EXPIRED', 'ACCOUNT_DELETION_SCHEDULED', 'VALIDATION_ERROR',
+  ...ANY_V1_CALL.filter((code) => code !== 'STORAGE_ACCESS_DENIED'), ...TRANSPORT, ...JSON_ANSWER,
+];
 // `POST /v1/integrity/verify`: a value that is not 64 lowercase hex characters gets VALIDATION_ERROR.
 const VERIFY = ['VALIDATION_ERROR', 'FORBIDDEN', ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER];
 

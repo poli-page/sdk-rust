@@ -20,9 +20,9 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 
 - The reference pages of the docs site take their methods, params and codes from
   the contract's census: `render.preview` and `auth.whoami` have a page and an
-  example, and the errors page lists every code. `cargo test` now runs the
-  contract's docs check, so it also needs `npm`, `rustup` (it installs the
-  extractor's nightly) and git.
+  example, and the errors page lists every code of the contract. `cargo test`
+  now runs the contract's docs check, so it also needs `npm`, `rustup` (it
+  installs the extractor's nightly) and git.
 - CI, the integration tests and the Release workflow run the API contract
   v0.29.0-dev.6 (contract format 4). Its SDK cases are those of v0.29.0-dev.2,
   so the SDK behaves the same. The contract test now also runs the contract's
