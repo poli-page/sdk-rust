@@ -137,8 +137,17 @@ impl DocumentDescriptor {
 /// One entry of [`DocumentDescriptor::diagnostics`]: something the render did
 /// without failing.
 ///
-/// `Serialize` writes it back as the API sent it: camelCase keys, an absent
-/// option left out.
+/// `Serialize` writes these fields back under the API's camelCase keys, an
+/// absent option left out. A field this SDK does not know is dropped.
+///
+/// `#[non_exhaustive]`: read the fields; a struct literal outside this crate
+/// does not compile:
+///
+/// ```compile_fail,E0639
+/// let _ = poli_page::Diagnostic {
+///     kind: String::new(), message: String::new(), element_id: None, path: None,
+/// };
+/// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 #[serde(rename_all = "camelCase")]
