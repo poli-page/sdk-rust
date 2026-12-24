@@ -20,6 +20,11 @@
 //! code of this SDK is missing from the contract's, and none is extra. It needs
 //! the network, `curl` and Python 3.9+ with `venv`.
 //!
+//! So does the docs check (`tests/contract/docs.rs`), run as
+//! `api_docs::the_reference_covers_the_contract`: the reference pages generated
+//! from the census leave no method or code undocumented. It needs `npm`,
+//! `rustup` and git too.
+//!
 //! Locally: `POLI_CONTRACT=/path/to/contract.json cargo test --test contract`.
 //! A missing `POLI_CONTRACT` is an error.
 
@@ -43,6 +48,10 @@ use tokio::sync::Notify;
 
 #[path = "contract/census.rs"]
 mod census;
+#[path = "contract/docs.rs"]
+mod docs;
+#[path = "contract/mirror.rs"]
+mod mirror;
 
 // ---------------------------------------------------------------------------
 // Contract format 4 (README of poli-page/api-contract)
@@ -1202,6 +1211,11 @@ fn trials(passed: &Arc<Mutex<Ids>>) -> (Vec<Trial>, Ids) {
         }
     }
 
+    let docs_path = path.clone();
+    trials.push(Trial::test(
+        "api_docs::the_reference_covers_the_contract",
+        move || docs::check(&docs_path).map_err(Failed::from),
+    ));
     trials.push(Trial::test(
         "api_census::surface_matches_the_contract",
         move || census::check(&path).map_err(Failed::from),

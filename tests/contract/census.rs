@@ -6,15 +6,18 @@
 //! each run (`curl`), with its grammars installed in a throwaway venv (Python
 //! 3.9+).
 
-use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Command;
 
-const RAW_MIRROR: &str = "https://raw.githubusercontent.com/poli-page/api-contract";
+use super::mirror::{describe, download, output_of, run, run_python};
 
 /// What the census reads for a Rust SDK, under the mirror's `census/`.
-const CENSUS_FILES: [&str; 3] = ["census.py", "queries/rust.scm", "requirements.txt"];
+const CENSUS_FILES: [&str; 3] = [
+    "census/census.py",
+    "census/queries/rust.scm",
+    "census/requirements.txt",
+];
 
 /// A line added to a file of a copy of the SDK: at its end, or right after the
 /// text `after`.
@@ -99,22 +102,15 @@ pub fn check(contract: &str) -> Result<(), String> {
 /// Downloads the census of the pinned commit into `dir` and installs its
 /// grammars: (the venv's python, `census.py`).
 fn install(dir: &Path) -> Result<(PathBuf, PathBuf), String> {
-    let sha = include_str!("../../api-contract.pin")
-        .split_whitespace()
-        .next()
-        .ok_or("api-contract.pin is empty")?;
+    download(&CENSUS_FILES, dir)?;
     let census = dir.join("census");
-    for file in CENSUS_FILES {
-        run(Command::new("curl")
-            .args(["-fsSL", "--retry", "3", "--create-dirs", "-o"])
-            .arg(census.join(file))
-            .arg(format!("{RAW_MIRROR}/{sha}/census/{file}")))?;
-    }
 
     let venv = dir.join("venv");
-    let create = |python: &str| run(Command::new(python).args(["-m", "venv"]).arg(&venv));
-    // Windows has no `python3`.
-    create("python3").or_else(|first| create("python").map_err(|e| format!("{first}\n{e}")))?;
+    run_python(|python| {
+        let mut command = Command::new(python);
+        command.args(["-m", "venv"]).arg(&venv);
+        command
+    })?;
     let python = venv.join(if cfg!(windows) {
         "Scripts/python.exe"
     } else {
@@ -182,37 +178,4 @@ fn census(
         Some(1) if !problems.is_empty() => Ok(problems),
         _ => Err(describe(&command, &output)),
     }
-}
-
-fn run(command: &mut Command) -> Result<(), String> {
-    let output = output_of(command)?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(describe(command, &output))
-    }
-}
-
-fn output_of(command: &mut Command) -> Result<Output, String> {
-    command
-        .output()
-        .map_err(|e| format!("cannot run {}: {e}", name(command)))
-}
-
-fn describe(command: &Command, output: &Output) -> String {
-    format!(
-        "{} failed ({}):\n{}{}",
-        name(command),
-        output.status,
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    )
-}
-
-fn name(command: &Command) -> String {
-    std::iter::once(command.get_program())
-        .chain(command.get_args())
-        .map(OsStr::to_string_lossy)
-        .collect::<Vec<_>>()
-        .join(" ")
 }

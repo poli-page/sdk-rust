@@ -1,29 +1,19 @@
-// Build per-method reference pages from the rustdoc JSON output.
-//
-// Method targets are hard-coded — there are only eight public methods on the
-// Rust surface, and we want to control the canonical slug + example file
-// mapping. This is the same approach sdk-node's extractor takes.
+// Build per-method reference pages: the methods and their params from the
+// census (contract.ts), signatures, types and docs from the rustdoc JSON.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { foldName, type Census, type ReferenceMethod } from './contract.js';
 import {
   docSummary,
-  findMethodOn,
-  findTopLevelFunction,
   firstSentence,
+  getItem,
   renderType,
   type Item,
   type RustdocCrate,
+  type TypeArgs,
   type TypeNode,
 } from './rustdoc-types.js';
-
-interface MethodTarget {
-  readonly slug: string;
-  readonly displayName: string;
-  readonly exampleFile: string;
-  readonly errorCodes: readonly string[];
-  readonly locate: (td: RustdocCrate) => Item | undefined;
-}
 
 // Error tables: what each method can return, from `src/` (client.rs,
 // render.rs, documents.rs, fs.rs) and the API spec's routes. Every code must
@@ -54,160 +44,162 @@ const RENDER_THEN_DOWNLOAD = [...RENDER, 'DOWNLOAD_FAILED'];
 // `GET /v1/documents/:id` and `/preview`: reads, so no write gate.
 const DOCUMENT_READ = ['DOCUMENT_NOT_FOUND', 'FORBIDDEN', 'DOCUMENT_GONE', ...ANY_V1_CALL, ...TRANSPORT];
 
-const METHODS: readonly MethodTarget[] = [
-  {
-    slug: 'render-pdf',
-    displayName: 'client.render.pdf',
-    exampleFile: 'render-pdf.rs',
-    errorCodes: RENDER_THEN_DOWNLOAD,
-    locate: (td) => findMethodOn(td, 'Render', 'pdf'),
-  },
-  {
-    slug: 'render-pdf-stream',
-    displayName: 'client.render.pdf_stream',
-    exampleFile: 'render-pdf-stream.rs',
-    errorCodes: RENDER_THEN_DOWNLOAD,
-    locate: (td) => findMethodOn(td, 'Render', 'pdf_stream'),
-  },
-  {
-    slug: 'render-document',
-    displayName: 'client.render.document',
-    exampleFile: 'render-document.rs',
-    errorCodes: RENDER,
-    locate: (td) => findMethodOn(td, 'Render', 'document'),
-  },
-  {
-    slug: 'documents-get',
-    displayName: 'client.documents.get',
-    exampleFile: 'documents-get.rs',
-    errorCodes: [...DOCUMENT_READ, ...JSON_ANSWER],
-    locate: (td) => findMethodOn(td, 'Documents', 'get'),
-  },
-  {
-    slug: 'documents-preview',
-    displayName: 'client.documents.preview',
-    exampleFile: 'documents-preview.rs',
-    errorCodes: DOCUMENT_READ,
-    locate: (td) => findMethodOn(td, 'Documents', 'preview'),
-  },
-  {
-    slug: 'documents-thumbnails',
-    displayName: 'client.documents.thumbnails',
-    exampleFile: 'documents-thumbnails.rs',
-    errorCodes: [
-      'DOCUMENT_NOT_FOUND', 'FORBIDDEN', 'DOCUMENT_GONE', 'THUMBNAILS_NOT_AVAILABLE', 'VALIDATION_ERROR',
-      'QUOTA_EXCEEDED', 'OVERAGE_CAP_EXCEEDED', ...WRITE_GATES, ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER,
-    ],
-    locate: (td) => findMethodOn(td, 'Documents', 'thumbnails'),
-  },
-  {
-    slug: 'documents-delete',
-    displayName: 'client.documents.delete',
-    exampleFile: 'documents-delete.rs',
-    // No DOCUMENT_GONE: deleting a deleted document answers 204.
-    errorCodes: [
-      'DOCUMENT_NOT_FOUND', 'FORBIDDEN', 'ENVIRONMENT_PROTECTED', ...WRITE_GATES, ...ANY_V1_CALL, ...TRANSPORT,
-    ],
-    locate: (td) => findMethodOn(td, 'Documents', 'delete'),
-  },
-  {
-    slug: 'documents-proof',
-    displayName: 'client.documents.proof',
-    exampleFile: 'documents-proof.rs',
-    // `GET /v1/documents/:id/proof`. Also answers for a deleted document, so no DOCUMENT_GONE.
-    errorCodes: [
-      'DOCUMENT_NOT_FOUND', 'FORBIDDEN', 'VALIDATION_ERROR', 'PROOF_NOT_AVAILABLE', 'PROOF_SIGNING_UNAVAILABLE',
-      ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER,
-    ],
-    locate: (td) => findMethodOn(td, 'Documents', 'proof'),
-  },
-  {
-    slug: 'documents-verify',
-    displayName: 'client.documents.verify',
-    exampleFile: 'documents-verify.rs',
-    // `POST /v1/integrity/verify`: a value that is not 64 lowercase hex characters gets VALIDATION_ERROR.
-    errorCodes: ['VALIDATION_ERROR', 'FORBIDDEN', ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER],
-    locate: (td) => findMethodOn(td, 'Documents', 'verify'),
-  },
-  {
-    slug: 'documents-verify-bytes',
-    displayName: 'client.documents.verify_bytes',
-    exampleFile: 'documents-verify.rs',
-    // The hash is computed here, then `verify`.
-    errorCodes: ['VALIDATION_ERROR', 'FORBIDDEN', ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER],
-    locate: (td) => findMethodOn(td, 'Documents', 'verify_bytes'),
-  },
-  {
-    slug: 'documents-verify-file',
-    displayName: 'client.documents.verify_file',
-    exampleFile: 'documents-verify.rs',
-    // io_error: the path is missing, not a regular file, or cannot be read (`Error::Read`, no request sent).
-    errorCodes: ['io_error', 'VALIDATION_ERROR', 'FORBIDDEN', ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER],
-    locate: (td) => findMethodOn(td, 'Documents', 'verify_file'),
-  },
-  {
-    slug: 'render-to-file',
-    displayName: 'render_to_file',
-    exampleFile: 'render-to-file.rs',
-    // io_error: creating a directory, or creating, writing or renaming the
-    // temporary file failed (fs.rs).
-    errorCodes: [...RENDER_THEN_DOWNLOAD, 'io_error'],
-    locate: (td) => findTopLevelFunction(td, 'render_to_file'),
-  },
-];
+// `POST /v1/preview`: the render's codes, without the quota's (nothing is stored).
+const PREVIEW = RENDER.filter((code) => code !== 'QUOTA_EXCEEDED' && code !== 'OVERAGE_CAP_EXCEEDED');
+// `GET /v1/me`: a read with no storage behind it.
+const WHOAMI = [...ANY_V1_CALL.filter((code) => code !== 'STORAGE_ACCESS_DENIED'), ...TRANSPORT, ...JSON_ANSWER];
+// `POST /v1/integrity/verify`: a value that is not 64 lowercase hex characters gets VALIDATION_ERROR.
+const VERIFY = ['VALIDATION_ERROR', 'FORBIDDEN', ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER];
 
-// Codes the SDK defines: the constants of `src/error_codes.rs` and the codes
-// `Error::code` (`src/error.rs`) still spells out.
-function definedErrorCodes(repoRoot: string): Set<string> {
-  const src = ['error.rs', 'error_codes.rs']
-    .map((file) => readFileSync(join(repoRoot, 'src', file), 'utf8'))
-    .join('\n');
-  const constants = [...src.matchAll(/pub const [A-Z_]+: &str = "([^"]+)";/g)].map((m) => m[1]!);
-  const reserved = [...src.matchAll(/Error::\w+(?: \{ \.\. \})? => "([^"]+)",/g)].map((m) => m[1]!);
-  if (constants.length === 0 || reserved.length === 0) {
-    throw new Error('extractor: could not read the error codes from src/error.rs and src/error_codes.rs');
-  }
-  return new Set([...constants, ...reserved]);
-}
+const ERROR_CODES: Readonly<Record<string, readonly string[]>> = {
+  'render.pdf': RENDER_THEN_DOWNLOAD,
+  'render.pdfStream': RENDER_THEN_DOWNLOAD,
+  'render.document': RENDER,
+  'render.preview': PREVIEW,
+  'documents.get': [...DOCUMENT_READ, ...JSON_ANSWER],
+  'documents.preview': DOCUMENT_READ,
+  'documents.thumbnails': [
+    'DOCUMENT_NOT_FOUND', 'FORBIDDEN', 'DOCUMENT_GONE', 'THUMBNAILS_NOT_AVAILABLE', 'VALIDATION_ERROR',
+    'QUOTA_EXCEEDED', 'OVERAGE_CAP_EXCEEDED', ...WRITE_GATES, ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER,
+  ],
+  // No DOCUMENT_GONE: deleting a deleted document answers 204.
+  'documents.delete': [
+    'DOCUMENT_NOT_FOUND', 'FORBIDDEN', 'ENVIRONMENT_PROTECTED', ...WRITE_GATES, ...ANY_V1_CALL, ...TRANSPORT,
+  ],
+  // `GET /v1/documents/:id/proof`. Also answers for a deleted document, so no DOCUMENT_GONE.
+  'documents.proof': [
+    'DOCUMENT_NOT_FOUND', 'FORBIDDEN', 'VALIDATION_ERROR', 'PROOF_NOT_AVAILABLE', 'PROOF_SIGNING_UNAVAILABLE',
+    ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER,
+  ],
+  'documents.verify': VERIFY,
+  // The hash is computed here, then `verify`.
+  'documents.verifyBytes': VERIFY,
+  // io_error: the path is missing, not a regular file, or cannot be read (`Error::Read`, no request sent).
+  'documents.verifyFile': ['io_error', ...VERIFY],
+  'auth.whoami': WHOAMI,
+  // io_error: creating a directory, or creating, writing or renaming the
+  // temporary file failed (fs.rs).
+  render_to_file: [...RENDER_THEN_DOWNLOAD, 'io_error'],
+};
+
+// Methods whose example is not `examples/<slug>.rs`.
+const SHARED_EXAMPLES: Readonly<Record<string, string>> = {
+  'documents.verifyBytes': 'documents-verify',
+  'documents.verifyFile': 'documents-verify',
+};
 
 export function buildMethodPages(
   td: RustdocCrate,
+  census: Census,
+  methods: readonly ReferenceMethod[],
   repoRoot: string,
 ): Array<{ slug: string; mdx: string }> {
-  const defined = definedErrorCodes(repoRoot);
-  const pages: Array<{ slug: string; mdx: string }> = [];
-  for (const target of METHODS) {
-    const unknown = target.errorCodes.filter((code) => !defined.has(code));
+  const defined = new Set([...Object.keys(census.apiCodes), ...census.sdkCodes]);
+  return methods.map((method) => {
+    const errorCodes = ERROR_CODES[method.key];
+    if (!errorCodes) {
+      throw new Error(`extractor: ${method.displayName} has no error table in method-pages.ts`);
+    }
+    const unknown = errorCodes.filter((code) => !defined.has(code));
     if (unknown.length > 0) {
-      throw new Error(`extractor: ${target.displayName} lists codes not defined in src/error.rs or src/error_codes.rs: ${unknown.join(', ')}`);
+      throw new Error(`extractor: ${method.displayName} lists codes the census does not have: ${unknown.join(', ')}`);
     }
-    const item = target.locate(td);
-    if (!item) {
-      throw new Error(`extractor: could not find ${target.displayName} in rustdoc JSON`);
-    }
-    const examplePath = join(repoRoot, 'examples', target.exampleFile);
-    const example = readFileSync(examplePath, 'utf8');
-    pages.push({ slug: target.slug, mdx: renderMethodPage(target, item, example) });
-  }
-  return pages;
+    const file = `${SHARED_EXAMPLES[method.key] ?? method.slug}.rs`;
+    const example = readFileSync(join(repoRoot, 'examples', file), 'utf8');
+    return { slug: method.slug, mdx: renderMethodPage(td, census, method, errorCodes, example) };
+  });
 }
 
-function renderMethodPage(target: MethodTarget, item: Item, example: string): string {
+interface ParamRow {
+  readonly name: string;
+  readonly type: string;
+  readonly required: boolean;
+  readonly description: string;
+}
+
+const UNDOCUMENTED = '(see method docs)';
+
+// `T` of an `Option<T>`, otherwise the type itself.
+function unwrapOption(type: TypeNode): TypeNode {
+  if (!('resolved_path' in type)) return type;
+  const { path, args } = (type as { resolved_path: { path: string; args?: TypeArgs | null } }).resolved_path;
+  return path.split('::').at(-1) === 'Option' ? (args?.angle_bracketed?.args[0]?.type ?? type) : type;
+}
+
+// The struct of this crate a type names, if it names one.
+function structOf(td: RustdocCrate, type: TypeNode): Item | undefined {
+  if (!('resolved_path' in type)) return undefined;
+  const item = getItem(td, (type as { resolved_path: { id: number } }).resolved_path.id);
+  return item?.inner.struct ? item : undefined;
+}
+
+// A doc comment's first paragraph as plain text, which ParamsTable shows.
+function plainDoc(docs: string | null | undefined): string {
+  const text = docSummary(docs).replace(/\[`([^\]]*)`\]/g, '$1').replace(/`/g, '');
+  return text || UNDOCUMENTED;
+}
+
+function row(name: string, type: TypeNode, required: boolean, docs?: string | null): ParamRow {
+  return { name, type: renderType(type), required, description: plainDoc(docs) };
+}
+
+// The rows of the params table: the census's params, each found in the
+// signature (as an argument, an options type or a field of an input struct),
+// then the per-call options of a struct so listed, then the arguments with no
+// row yet.
+function paramRows(td: RustdocCrate, census: Census, method: ReferenceMethod): ParamRow[] {
+  const inputs = method.item.inner.function!.sig.inputs.filter(([name]) => name !== 'self');
+  const used = new Set<string>();
+  const fields = inputs.flatMap(([input, type]) => {
+    const kind = structOf(td, type)?.inner.struct!.kind;
+    const ids = typeof kind === 'object' ? (kind.plain?.fields ?? []) : [];
+    return ids.map((id) => ({ input, field: getItem(td, id)! }));
+  });
+  const fieldRow = ({ input, field }: (typeof fields)[number], required: boolean): ParamRow => {
+    used.add(input);
+    return row(`${input}.${field.name}`, field.inner.struct_field!, required, field.docs);
+  };
+  const argumentRow = ([name, type]: [string, TypeNode], required: boolean): ParamRow => {
+    used.add(name);
+    const options = unwrapOption(type);
+    return row(name, type, required, structOf(td, options)?.docs);
+  };
+
+  const rows = method.params.map(({ name, required }) => {
+    const argument = inputs.find(([input, type]) => {
+      const options = structOf(td, unwrapOption(type))?.name;
+      return foldName(input) === foldName(name) || (options != null && census.optionsParams[options] === name);
+    });
+    if (argument) return argumentRow(argument, required);
+    const field = fields.find(({ field }) => foldName(field.name!) === foldName(name));
+    if (field) return fieldRow(field, required);
+    throw new Error(`extractor: ${method.displayName} has no param ${name} of the census`);
+  });
+  const perCall = fields.filter(
+    ({ input, field }) =>
+      used.has(input) && census.localParams.some((name) => foldName(name) === foldName(field.name!)),
+  );
+  rows.push(...perCall.map((field) => fieldRow(field, false)));
+  const others = inputs.filter(([name]) => !used.has(name));
+  rows.push(...others.map((input) => argumentRow(input, true)));
+  return rows;
+}
+
+function renderMethodPage(
+  td: RustdocCrate,
+  census: Census,
+  method: ReferenceMethod,
+  errorCodes: readonly string[],
+  example: string,
+): string {
+  const { item, displayName } = method;
   const fn = item.inner.function!;
   const summary = docSummary(item.docs);
-  const lede = summary || `${target.displayName} method.`;
-  const descLine = escapeFrontmatter(firstSentence(summary) || `${target.displayName} method.`);
-  const signature = renderSignature(target.displayName, fn);
+  const lede = summary || `${displayName} method.`;
+  const descLine = frontmatterString(firstSentence(summary) || `${displayName} method.`);
+  const signature = renderSignature(displayName, fn);
 
-  // Parameters table: every input that isn't `self`.
-  const params = fn.sig.inputs
-    .filter(([name]) => name !== 'self')
-    .map(([name, type]) => ({
-      name,
-      type: renderType(type),
-      required: true,
-      description: '(see method docs)',
-    }));
+  const params = paramRows(td, census, method);
   const parametersBlock = params.length === 0
     ? ''
     : `\n## Parameters\n\n<ParamsTable params={${JSON.stringify(params)}} />\n`;
@@ -217,20 +209,20 @@ function renderMethodPage(target: MethodTarget, item: Item, example: string): st
     ? ''
     : `\n## Returns\n\n\`${returnType}\`\n`;
 
-  const errorsBlock = target.errorCodes.length === 0
+  const errorsBlock = errorCodes.length === 0
     ? ''
     : `\n## Errors\n\n<ErrorTable errors={${JSON.stringify(
-        target.errorCodes.map((code) => ({
+        errorCodes.map((code) => ({
           code,
           when: 'See [errors](../../../production/errors/) for the full description.',
         })),
       )}} />\n`;
 
   return `---
-title: ${target.displayName}
+title: ${displayName}
 description: ${descLine}
 sidebar:
-  label: ${target.displayName}
+  label: ${displayName}
 ---
 
 import MethodSignature from '@preset/components/MethodSignature.astro';
@@ -279,6 +271,7 @@ function renderSelf(type: TypeNode): string {
   return 'self';
 }
 
-function escapeFrontmatter(s: string): string {
-  return s.replace(/"/g, '\\"').replace(/\n/g, ' ').slice(0, 150);
+// A quoted YAML string: a doc sentence may hold `: `.
+function frontmatterString(s: string): string {
+  return JSON.stringify(s.replace(/\n/g, ' ').slice(0, 150));
 }

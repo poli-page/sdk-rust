@@ -76,6 +76,15 @@ files it reads: the namespace types, their options types, and
 census of the pinned commit and installs its grammars in a temporary venv, so it
 needs the network, `curl` and Python 3.9+.
 
+It also checks docs coverage: the reference extractor (`scripts/extract-api/`)
+generates the pages, then the contract's `check-consumer.py docs` requires a
+page and an example per method and every code on the errors page. This needs
+`npm` (it runs the `tsx` that `docs/package-lock.json` locks) and `rustup`,
+which installs the nightly toolchain the extractor pins. On a shallow clone it
+also fetches the history and tags from `origin`. A new method needs an error
+table in `method-pages.ts`, and a new code a text in `errors-page.ts`: the
+extractor fails without them.
+
 ## Pre-push hook
 
 Install once:

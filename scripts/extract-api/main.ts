@@ -1,6 +1,7 @@
-// Rust API extractor: invokes `cargo +nightly rustdoc --output-format json`
+// Rust API extractor: invokes nightly `cargo rustdoc --output-format json`
 // against the crate, then transforms the JSON into the §4b reference-page MDX
-// shape per the SDK docs convention.
+// shape per the SDK docs convention. The methods, params and codes it documents
+// are the census's (contract.ts).
 //
 // Nightly is pinned here so the extractor is deterministic regardless of what
 // the local user has installed. The CI workflow installs the same toolchain.
@@ -12,10 +13,11 @@ import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadCensus, referenceMethods } from './contract.js';
 import { buildClientPage } from './rustdoc-to-mdx.js';
 import { buildMethodPages } from './method-pages.js';
 import { buildTypesPage } from './types-page.js';
-import { buildErrorsPage } from './errors-page.js';
+import { buildErrorsPage, errorCodes } from './errors-page.js';
 import { buildRuntimeSupportPage } from './runtime-support-page.js';
 import { buildMetaSidecar } from './meta-sidecar.js';
 import type { RustdocCrate } from './rustdoc-types.js';
@@ -27,7 +29,8 @@ export const CRATE_JSON_NAME = 'poli_page'; // rustdoc replaces '-' with '_'
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..', '..');
 const REFERENCE_OUT = resolve(REPO_ROOT, 'docs', 'src', 'content', 'docs', 'reference');
-const TARGET_DOC_JSON = resolve(REPO_ROOT, 'target', 'doc', `${CRATE_JSON_NAME}.json`);
+const TARGET_DIR = resolve(REPO_ROOT, process.env.CARGO_TARGET_DIR ?? 'target');
+const TARGET_DOC_JSON = resolve(TARGET_DIR, 'doc', `${CRATE_JSON_NAME}.json`);
 
 interface CargoToml {
   readonly version: string;
@@ -47,9 +50,10 @@ function readCrateMetadata(): CargoToml {
 }
 
 function runRustdoc(): void {
-  console.log(`extractor: running cargo +${NIGHTLY_TOOLCHAIN} rustdoc (json)`);
+  console.log(`extractor: running cargo rustdoc (json) on ${NIGHTLY_TOOLCHAIN}`);
+  // `rustup run --install` installs the toolchain when it is missing.
   execSync(
-    `cargo +${NIGHTLY_TOOLCHAIN} rustdoc --lib -- -Z unstable-options --output-format json`,
+    `rustup run --install ${NIGHTLY_TOOLCHAIN} cargo rustdoc --lib -- -Z unstable-options --output-format json`,
     { cwd: REPO_ROOT, stdio: 'inherit' },
   );
   if (!existsSync(TARGET_DOC_JSON)) {
@@ -57,8 +61,9 @@ function runRustdoc(): void {
   }
 }
 
-function run(): void {
+async function run(): Promise<void> {
   const pkg = readCrateMetadata();
+  const census = await loadCensus(REPO_ROOT);
 
   // 1. Clear previous output.
   if (existsSync(REFERENCE_OUT)) rmSync(REFERENCE_OUT, { recursive: true, force: true });
@@ -70,12 +75,13 @@ function run(): void {
   const td = JSON.parse(readFileSync(TARGET_DOC_JSON, 'utf8')) as RustdocCrate;
 
   // 3. Build each page.
-  writeFileSync(join(REFERENCE_OUT, 'client.mdx'), buildClientPage(td), 'utf8');
-  for (const m of buildMethodPages(td, REPO_ROOT)) {
+  const methods = referenceMethods(td, census);
+  writeFileSync(join(REFERENCE_OUT, 'client.mdx'), buildClientPage(td, methods), 'utf8');
+  for (const m of buildMethodPages(td, census, methods, REPO_ROOT)) {
     writeFileSync(join(REFERENCE_OUT, 'methods', `${m.slug}.mdx`), m.mdx, 'utf8');
   }
   writeFileSync(join(REFERENCE_OUT, 'types.mdx'), buildTypesPage(td), 'utf8');
-  writeFileSync(join(REFERENCE_OUT, 'errors.mdx'), buildErrorsPage(), 'utf8');
+  writeFileSync(join(REFERENCE_OUT, 'errors.mdx'), buildErrorsPage(census), 'utf8');
   writeFileSync(
     join(REFERENCE_OUT, 'runtime-support.mdx'),
     buildRuntimeSupportPage(pkg.version, pkg.rust_version),
@@ -83,11 +89,11 @@ function run(): void {
   );
   writeFileSync(
     join(REFERENCE_OUT, '_meta.json'),
-    JSON.stringify(buildMetaSidecar(pkg.version), null, 2) + '\n',
+    JSON.stringify(buildMetaSidecar(pkg.version, methods, errorCodes(census)), null, 2) + '\n',
     'utf8',
   );
 
   console.log(`extractor: wrote ${REFERENCE_OUT}`);
 }
 
-run();
+await run();
