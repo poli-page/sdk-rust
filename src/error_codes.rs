@@ -1,7 +1,8 @@
 //! Wire-level error code constants: the API's, passed through verbatim (users
 //! may still see codes not in this list), and those the SDK raises itself.
-//! `aborted` ([`Error::Aborted`](crate::Error::Aborted)) has no constant: this
-//! SDK is not one of the contract's cancellation SDKs.
+//! Two have no constant: `aborted` ([`Error::Aborted`](crate::Error::Aborted)),
+//! as this SDK is not one of the contract's cancellation SDKs, and
+//! `unknown_error`, for a JSON error body that names no code.
 //!
 //! `STORAGE_REQUIRED` was retired from the API and is intentionally absent.
 

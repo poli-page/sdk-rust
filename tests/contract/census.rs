@@ -16,31 +16,54 @@ const RAW_MIRROR: &str = "https://raw.githubusercontent.com/poli-page/api-contra
 /// What the census reads for a Rust SDK, under the mirror's `census/`.
 const CENSUS_FILES: [&str; 3] = ["census.py", "queries/rust.scm", "requirements.txt"];
 
-/// What, the file of a copy of the SDK and the line added to it, and what the
-/// census then says.
-type Case = (
-    &'static str,
-    Option<(&'static str, &'static str)>,
-    &'static [&'static str],
-);
+/// A line added to a file of a copy of the SDK: at its end, or right after the
+/// text `after`.
+struct Edit {
+    file: &'static str,
+    after: Option<&'static str>,
+    line: &'static str,
+}
 
-const CASES: [Case; 3] = [
+/// What, the edit of a copy of the SDK, and what the census then says.
+type Case = (&'static str, Option<Edit>, &'static [&'static str]);
+
+const CASES: [Case; 4] = [
     ("the SDK as it is", None, &[]),
     (
         "a fake public method",
-        Some((
-            "src/render.rs",
-            "impl Render { pub fn fake_method(&self) {} }",
-        )),
+        Some(Edit {
+            file: "src/render.rs",
+            after: None,
+            line: "impl Render { pub fn fake_method(&self) {} }",
+        }),
         &["src/render.rs:Render: extra method render.fake_method"],
     ),
     (
         "a fake code",
-        Some((
-            "src/error_codes.rs",
-            "pub const FAKE_CODE: &str = \"FAKE_CODE\";",
-        )),
+        Some(Edit {
+            file: "src/error_codes.rs",
+            after: None,
+            line: "pub const FAKE_CODE: &str = \"FAKE_CODE\";",
+        }),
         &["codes: extra FAKE_CODE"],
+    ),
+    (
+        "a fake param",
+        Some(Edit {
+            file: "src/types/input.rs",
+            after: Some("pub struct RenderInput {"),
+            line: "pub fake_field: bool,",
+        }),
+        &[
+            "src/render.rs:Render: render.pdf: extra param fake_field",
+            "src/render.rs:Render: render.pdfStream: extra param fake_field",
+            "src/render.rs:Render: render.document: extra param fake_field",
+            "src/render.rs:Render: render.preview: extra param fake_field",
+            "src/blocking/mod.rs:Render: render.pdf: extra param fake_field",
+            "src/blocking/mod.rs:Render: render.pdfStream: extra param fake_field",
+            "src/blocking/mod.rs:Render: render.document: extra param fake_field",
+            "src/blocking/mod.rs:Render: render.preview: extra param fake_field",
+        ],
     ),
 ];
 
@@ -54,10 +77,10 @@ pub fn check(contract: &str) -> Result<(), String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
 
     let mut failures = Vec::new();
-    for (index, (what, added, expected)) in CASES.into_iter().enumerate() {
-        let sdk = match added {
+    for (index, (what, edit, expected)) in CASES.into_iter().enumerate() {
+        let sdk = match edit {
             None => root.to_path_buf(),
-            Some((file, line)) => copy_with(root, &tmp.path().join(index.to_string()), file, line)?,
+            Some(edit) => copy_with(root, &tmp.path().join(index.to_string()), &edit)?,
         };
         let problems = census(&python, &script, &sdk, &contract)?;
         if problems != expected {
@@ -103,13 +126,22 @@ fn install(dir: &Path) -> Result<(PathBuf, PathBuf), String> {
     Ok((python, census.join("census.py")))
 }
 
-/// Copies `src/` and `surface.map` into `to`, adding `line` to `file`.
-fn copy_with(root: &Path, to: &Path, file: &str, line: &str) -> Result<PathBuf, String> {
+/// Copies `src/` and `surface.map` into `to`, then makes `edit` there.
+fn copy_with(root: &Path, to: &Path, edit: &Edit) -> Result<PathBuf, String> {
     let io = |e: std::io::Error| format!("copying the sources to {}: {e}", to.display());
     copy_dir(&root.join("src"), &to.join("src")).map_err(io)?;
     fs::copy(root.join("surface.map"), to.join("surface.map")).map_err(io)?;
-    let source = fs::read_to_string(to.join(file)).map_err(io)?;
-    fs::write(to.join(file), format!("{source}\n{line}\n")).map_err(io)?;
+    let file = to.join(edit.file);
+    let source = fs::read_to_string(&file).map_err(io)?;
+    let at = match edit.after {
+        None => source.len(),
+        Some(anchor) => source
+            .find(anchor)
+            .map(|start| start + anchor.len())
+            .ok_or_else(|| format!("{}: no `{anchor}`", edit.file))?,
+    };
+    let (head, tail) = source.split_at(at);
+    fs::write(&file, format!("{head}\n{}\n{tail}", edit.line)).map_err(io)?;
     Ok(to.to_path_buf())
 }
 
