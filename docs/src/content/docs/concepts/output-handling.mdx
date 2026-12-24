@@ -46,6 +46,8 @@ When you want the PDF to live on Poli Page's servers (for later download, previe
 
 `storage` says how the document is kept: `"ephemeral"` or `"permanent"` (any other value the API returns is passed through as is). An ephemeral document is deleted at `delete_after` (an ISO 8601 string; `None` for a permanent document), so an application that needs the PDF downloads it right after the render. The SDK does not compare `delete_after` with its own clock: once the document is gone, `documents.get` returns the API's `410 DOCUMENT_GONE` error.
 
+A render can succeed and still have left something out. `diagnostics` on the descriptor lists what the render did silently, as `Diagnostic` values with a `kind`, a `message`, and the `element_id` (for `clipped`) or the `path` (for `missing-asset` and `dropped-font`) concerned. The kind is a plain string, so match the ones you handle and keep a default arm for the others. An empty list means the API reported nothing; `None` means it sent no such field (`documents.get`, or an older API), which is not the same as a clean render. `Diagnostic` implements `Serialize`, so your application can return the list as the API sent it.
+
 ## Example
 
 <Code code={renderToFile} lang="rust" />

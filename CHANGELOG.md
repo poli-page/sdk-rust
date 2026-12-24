@@ -10,6 +10,7 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 
 ### Added
 
+- `DocumentDescriptor::diagnostics` (`Option<Vec<Diagnostic>>`): what a render did without failing (a clipped element, a missing asset, a dropped font). An empty list when the API reported nothing; `None` when it sent no such field (`documents.get`, an older API). New type `Diagnostic`, `#[non_exhaustive]`, with `kind`, `message`, `element_id` (sent for `clipped`) and `path` (sent for `missing-asset` and `dropped-font`); `kind` is a plain string, so a kind the API adds comes back unchanged. It serializes back in camelCase, without the absent options.
 - A commit of `main` installs under the next release's version, now `0.29.0`: `poli-page = { git = "https://github.com/poli-page/sdk-rust.git", rev = "<commit>", version = "0.29" }`.
 - A release that removes a public symbol of the last one without a new major is refused (`scripts/check-contract-version.sh`).
 - `DocumentDescriptor::delete_after` (`Option<String>`, ISO 8601) and `DocumentDescriptor::storage` (`String`), on `render.document` and `documents.get`: an ephemeral document is deleted at `delete_after`; `None` for a permanent one. `storage` is an open set (`"ephemeral"`, `"permanent"`, any value the API adds comes back unchanged); both read as empty (`None`, `""`) from an API that does not send them. The SDK never compares `delete_after` with its clock: a deleted document is `410 DOCUMENT_GONE`.

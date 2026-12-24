@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use bytes::Bytes;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::client::ClientInner;
 use crate::types::page_format::{Orientation, PageFormat};
@@ -79,6 +79,11 @@ pub struct DocumentDescriptor {
     /// such field.
     #[serde(default)]
     pub storage: String,
+    /// What the render did without failing: a clipped element, a missing
+    /// asset, a dropped font. An empty list when the API reported nothing;
+    /// `None` when it sent no such field (`documents.get`, or an older API).
+    #[serde(default)]
+    pub diagnostics: Option<Vec<Diagnostic>>,
 
     /// Back-reference to the parent client so [`Self::download_pdf`] can reuse
     /// its `reqwest::Client` (and the connection pool). Skipped by serde so
@@ -127,6 +132,28 @@ impl DocumentDescriptor {
             .fetch_bytes(&self.presigned_pdf_url, client.config.timeout)
             .await
     }
+}
+
+/// One entry of [`DocumentDescriptor::diagnostics`]: something the render did
+/// without failing.
+///
+/// `Serialize` writes it back as the API sent it: camelCase keys, an absent
+/// option left out.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
+#[serde(rename_all = "camelCase")]
+pub struct Diagnostic {
+    /// What happened: `"clipped"`, `"missing-asset"` or `"dropped-font"`. An
+    /// open set: any value the API returns is passed through unchanged.
+    pub kind: String,
+    /// Human-readable description.
+    pub message: String,
+    /// The element concerned, sent for `"clipped"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub element_id: Option<String>,
+    /// The file concerned, sent for `"missing-asset"` and `"dropped-font"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
 }
 
 /// Attach a client back-reference to a freshly-deserialized descriptor.
