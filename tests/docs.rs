@@ -7,6 +7,9 @@
 // A module's `main` only builds the client from the environment and calls the
 // function the tests below run against the mock.
 #[allow(dead_code)]
+#[path = "../examples/auth-whoami.rs"]
+mod auth_whoami;
+#[allow(dead_code)]
 #[path = "../examples/docs/authentication.rs"]
 mod authentication;
 #[cfg(feature = "blocking")]
@@ -101,6 +104,9 @@ mod render_pdf;
 #[allow(dead_code)]
 #[path = "../examples/render-pdf-stream.rs"]
 mod render_pdf_stream;
+#[allow(dead_code)]
+#[path = "../examples/render-preview.rs"]
+mod render_preview;
 #[allow(dead_code)]
 #[path = "../examples/render-to-file.rs"]
 mod render_to_file;
@@ -425,6 +431,10 @@ async fn api() -> MockServer {
         },
     });
     mount(&server, "GET", "/v1/me", ok(identity)).await;
+    let preview = ResponseTemplate::new(200)
+        .insert_header("x-document-page-count", "1")
+        .set_body_raw("<p>INV-001</p>", "text/html");
+    mount(&server, "POST", "/v1/preview", preview).await;
     server
 }
 
@@ -588,6 +598,27 @@ async fn render_document_downloads_what_it_stored() {
         .unwrap();
 
     assert_eq!(requests(&server).await, RENDER_AND_DOWNLOAD);
+}
+
+#[tokio::test]
+async fn render_preview_reads_the_page_count() {
+    let server = api().await;
+
+    let pages = render_preview::preview_invoice(&client(&server))
+        .await
+        .unwrap();
+
+    assert_eq!(pages, 1);
+    assert_eq!(requests(&server).await, ["POST /v1/preview"]);
+}
+
+#[tokio::test]
+async fn auth_whoami_asks_for_the_identity() {
+    let server = api().await;
+
+    auth_whoami::show_identity(&client(&server)).await.unwrap();
+
+    assert_eq!(requests(&server).await, ["GET /v1/me"]);
 }
 
 #[tokio::test]
