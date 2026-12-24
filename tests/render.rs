@@ -11,7 +11,7 @@
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use poli_page::{DocumentDescriptor, Orientation, PageFormat, PoliPage, RenderInput};
+use poli_page::{Diagnostic, DocumentDescriptor, Orientation, PageFormat, PoliPage, RenderInput};
 use serde_json::json;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
@@ -779,6 +779,95 @@ async fn render_document_returns_empty_metadata_when_server_returns_empty() {
         .await
         .expect("document");
     assert!(doc.metadata.is_empty());
+}
+
+#[tokio::test]
+async fn render_document_reads_diagnostics_and_writes_them_back_as_sent() {
+    /// `(kind, message, element_id, path)`
+    type Entry = (
+        &'static str,
+        &'static str,
+        Option<&'static str>,
+        Option<&'static str>,
+    );
+    /// `(case, the diagnostics the API sends, what the SDK reads)`
+    type Case = (&'static str, Option<serde_json::Value>, Option<Vec<Entry>>);
+    let cases: [Case; 6] = [
+        ("an empty list", Some(json!([])), Some(vec![])),
+        (
+            "a clipped element",
+            Some(json!([
+                { "kind": "clipped", "message": "Element is cut off", "elementId": "total" }
+            ])),
+            Some(vec![("clipped", "Element is cut off", Some("total"), None)]),
+        ),
+        (
+            "a missing asset",
+            Some(json!([
+                { "kind": "missing-asset", "message": "Asset not found", "path": "logo.png" }
+            ])),
+            Some(vec![(
+                "missing-asset",
+                "Asset not found",
+                None,
+                Some("logo.png"),
+            )]),
+        ),
+        (
+            "a dropped font",
+            Some(json!([
+                { "kind": "dropped-font", "message": "Font not loaded", "path": "fonts/a.woff2" }
+            ])),
+            Some(vec![(
+                "dropped-font",
+                "Font not loaded",
+                None,
+                Some("fonts/a.woff2"),
+            )]),
+        ),
+        (
+            "a kind this SDK does not know",
+            Some(json!([{ "kind": "future-kind", "message": "Something new" }])),
+            Some(vec![("future-kind", "Something new", None, None)]),
+        ),
+        ("no field", None, None),
+    ];
+
+    for (case, sent, expected) in cases {
+        let server = MockServer::start().await;
+        let mut wire = descriptor_wire(UNUSED_PDF_URL);
+        if let Some(sent) = &sent {
+            wire["diagnostics"] = sent.clone();
+        }
+        Mock::given(method("POST"))
+            .and(path("/v1/render"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(wire))
+            .mount(&server)
+            .await;
+
+        let client = build_client(server.uri()).await;
+        let doc = client.render.document(project_input()).await.expect(case);
+
+        let read: Option<Vec<_>> = doc.diagnostics.as_ref().map(|list| {
+            list.iter()
+                .map(|d: &Diagnostic| {
+                    (
+                        d.kind.as_str(),
+                        d.message.as_str(),
+                        d.element_id.as_deref(),
+                        d.path.as_deref(),
+                    )
+                })
+                .collect()
+        });
+        assert_eq!(read, expected, "{case}");
+        // Written back: the same keys, an absent option left out.
+        assert_eq!(
+            serde_json::to_value(&doc.diagnostics).expect(case),
+            json!(sent),
+            "{case}"
+        );
+    }
 }
 
 #[tokio::test]

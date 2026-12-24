@@ -50,7 +50,7 @@ pub use fs::render_to_file;
 pub use render::Render;
 pub use retry::{RequestEvent, ResponseEvent, RetryEvent};
 pub use types::{
-    DocumentDescriptor, DocumentPreviewResult, DocumentProof, DocumentProofDocument,
+    Diagnostic, DocumentDescriptor, DocumentPreviewResult, DocumentProof, DocumentProofDocument,
     DocumentProofHashes, DocumentProofResult, IntegrityMatch, MetadataValue, Orientation,
     PageFormat, RenderInput, RenderMetadata, Thumbnail, ThumbnailFormat, ThumbnailOptions,
     VerifyResult, WhoAmI, WhoAmIAuth, WhoAmIKey, WhoAmIOrg, WhoAmIServiceAccount,
