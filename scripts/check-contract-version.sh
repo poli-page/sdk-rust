@@ -173,7 +173,6 @@ PY
 check_public_symbols() {
     local tags this last released current removed
 
-
     tags="$(git ls-remote --tags "$SDK_REMOTE")" || fail "cannot list the tags of $SDK_REMOTE"
     # The last release: the stable tag just before this version, in version order.
     this="v${version%%-*}"

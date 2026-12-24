@@ -10,6 +10,8 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 
 ### Added
 
+- A commit of `main` installs under the next release's version, now `0.29.0`: `poli-page = { git = "https://github.com/poli-page/sdk-rust.git", rev = "<commit>", version = "0.29" }`.
+- A release that removes a public symbol of the last one without a new major is refused (`scripts/check-contract-version.sh`).
 - `DocumentDescriptor::delete_after` (`Option<String>`, ISO 8601) and `DocumentDescriptor::storage` (`String`), on `render.document` and `documents.get`: an ephemeral document is deleted at `delete_after`; `None` for a permanent one. `storage` is an open set (`"ephemeral"`, `"permanent"`, any value the API adds comes back unchanged); both read as empty (`None`, `""`) from an API that does not send them. The SDK never compares `delete_after` with its clock: a deleted document is `410 DOCUMENT_GONE`.
 - `client.render.preview(input)` (POST `/v1/preview`) returns the paginated HTML of a template and its page count as a `DocumentPreviewResult`, with the same input, auto idempotency key and errors as `render.document`. Nothing is stored. The blocking client has it too.
 - `client.auth.whoami()` (GET `/v1/me`) returns `WhoAmI { auth, key, org }`: how the credential authenticated, the API key (never its secret) and the organization. New types `WhoAmI`, `WhoAmIAuth`, `WhoAmIKey`, `WhoAmIOrg` and `WhoAmIServiceAccount`, all `#[non_exhaustive]`; `mode`, `key_type`, `role` and `tier` are plain strings, so a value the API adds comes back unchanged. The API's `user` field is not exposed. The new `Auth` namespace has a blocking twin, `blocking::Auth`.
