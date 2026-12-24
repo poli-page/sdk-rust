@@ -15,12 +15,15 @@ refuse a tag whose major.minor differs from the contract version pinned in
 `main` carries the next release's version in `Cargo.toml`, so that a commit of
 it installs under that version: set the next one right after a release. Its
 major.minor is the pinned contract's (`tests/git_install.rs` checks that), so a
-repin to a new minor changes `Cargo.toml` too.
+repin to a new minor changes `Cargo.toml` too. A commit that carries a
+prerelease version does not install with `version = "X.Y"`: give its exact one,
+such as `version = "=X.Y.Z-rc.1"`.
 
 Only a new major may remove a public symbol of the last release. At `0.x` that
 is `1.0.0`: a new minor is not enough. The same script refuses such a release,
 and `bash scripts/check-contract-version.sh`, with no argument, checks the
-working tree.
+working tree. No CI job runs it on a pull request yet: until one does, run it
+by hand on a change to the public API.
 
 ## Steps
 

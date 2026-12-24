@@ -143,6 +143,8 @@ Every SDK MUST follow [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html):
 - **PATCH** — bug fixes, no API change.
 
 Pre-1.0 versions (`0.x.y`) MAY break in minor bumps; treat them as experimental.
+This repository is stricter: removing a public symbol waits for a new major
+([RELEASING.md](RELEASING.md#versions)).
 
 ### 3.2 CHANGELOG discipline
 

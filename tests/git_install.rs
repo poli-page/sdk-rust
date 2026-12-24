@@ -1,5 +1,6 @@
 //! Integrations depend on a commit of `main`, not on a release:
-//! `poli-page = { git = "…", rev = "<commit>", version = "X.Y" }`. This commits
+//! `poli-page = { git = "…", rev = "<commit>", version = "X.Y" }` (the exact
+//! version for a prerelease). This commits
 //! the SDK's tracked files and resolves that dependency in an empty crate: it
 //! needs git, cargo and the network.
 
@@ -35,10 +36,20 @@ fn a_commit_installs_with_the_next_release_version() {
     copy_tracked(Path::new(env!("CARGO_MANIFEST_DIR")), &sdk);
     let rev = support::commit(&sdk);
 
-    let minor = contract_minor();
+    let (package, minor) = (env!("CARGO_PKG_VERSION"), contract_minor());
+    assert!(
+        package.starts_with(&format!("{minor}.")),
+        "Cargo.toml is {package}, the pinned contract {minor}"
+    );
+    // Cargo never picks a prerelease for `X.Y`: one installs under its exact version.
+    let requirement = if env!("CARGO_PKG_VERSION_PRE").is_empty() {
+        minor
+    } else {
+        format!("={package}")
+    };
     let manifest = format!(
         "[package]\nname = \"consumer\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
-         [dependencies]\npoli-page = {{ git = \"{}\", rev = \"{rev}\", version = \"{minor}\" }}\n\n\
+         [dependencies]\npoli-page = {{ git = \"{}\", rev = \"{rev}\", version = \"{requirement}\" }}\n\n\
          [workspace]\n",
         support::url(&sdk),
     );
@@ -52,7 +63,7 @@ fn a_commit_installs_with_the_next_release_version() {
         .expect("cannot run cargo");
     assert!(
         output.status.success(),
-        "a commit of main does not install as poli-page {minor}:\n{}",
+        "a commit of main does not install as poli-page {requirement}:\n{}",
         String::from_utf8_lossy(&output.stderr)
     );
     let metadata: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -62,5 +73,5 @@ fn a_commit_installs_with_the_next_release_version() {
         .iter()
         .find(|package| package["name"] == "poli-page")
         .expect("poli-page is not in the consumer's graph");
-    assert_eq!(installed["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(installed["version"], package);
 }

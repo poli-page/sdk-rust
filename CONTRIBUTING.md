@@ -135,6 +135,8 @@ behind us.
    heading exactly `## [X.Y.Z] - YYYY-MM-DD` — the workflow extracts that
    section verbatim as the GitHub Release notes.
 3. If the release is breaking (a MAJOR, or a MINOR while on `0.x`), add a section to `MIGRATION.md`.
+   A MINOR removes no public symbol, on `0.x` too: that waits for a new major
+   ([RELEASING.md](RELEASING.md#versions)).
 4. Commit on `main`: `chore(release): vX.Y.Z`, push, and wait for `CI` to
    go green (`gh run watch`).
 5. Tag the same version and push the tag:
