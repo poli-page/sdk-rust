@@ -13,12 +13,16 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 - `DocumentDescriptor::delete_after` (`Option<String>`, ISO 8601) and `DocumentDescriptor::storage` (`String`), on `render.document` and `documents.get`: an ephemeral document is deleted at `delete_after`; `None` for a permanent one. `storage` is an open set (`"ephemeral"`, `"permanent"`, any value the API adds comes back unchanged); both read as empty (`None`, `""`) from an API that does not send them. The SDK never compares `delete_after` with its clock: a deleted document is `410 DOCUMENT_GONE`.
 - `client.render.preview(input)` (POST `/v1/preview`) returns the paginated HTML of a template and its page count as a `DocumentPreviewResult`, with the same input, auto idempotency key and errors as `render.document`. Nothing is stored. The blocking client has it too.
 - `client.auth.whoami()` (GET `/v1/me`) returns `WhoAmI { auth, key, org }`: how the credential authenticated, the API key (never its secret) and the organization. New types `WhoAmI`, `WhoAmIAuth`, `WhoAmIKey`, `WhoAmIOrg` and `WhoAmIServiceAccount`, all `#[non_exhaustive]`; `mode`, `key_type`, `role` and `tier` are plain strings, so a value the API adds comes back unchanged. The API's `user` field is not exposed. The new `Auth` namespace has a blocking twin, `blocking::Auth`.
+- `error_codes::ORGANIZATION_DELETION_SCHEDULED` and `error_codes::ACCOUNT_DELETION_SCHEDULED` (401, `Error::Auth`), `error_codes::ENVIRONMENT_NOT_FOUND` (404, `Error::NotFound`), `error_codes::STORAGE_ERROR` and `error_codes::TEMPLATE_HTML_MISSING` (500, `Error::Api`, retried like any 5xx).
+- Constants for the codes the SDK raises itself: `error_codes::INVALID_OPTIONS`, `NETWORK_ERROR`, `TIMEOUT`, `DOWNLOAD_FAILED`, `INVALID_RESPONSE` and `IO_ERROR`. The values `Error::code` returns do not change.
 
 ### Changed
 
 - CI, the integration tests and the Release workflow run the API contract
   v0.29.0-dev.6 (contract format 4). Its SDK cases are those of v0.29.0-dev.2,
-  so the SDK behaves the same.
+  so the SDK behaves the same. The contract test now also runs the contract's
+  census: `cargo test` fails on a public method, param or error code that is
+  missing or extra, and needs `curl`, Python 3.9+ and the network.
 - CI, the integration tests and the Release workflow run the API contract
   v0.29.0-dev.2 (contract format 3). Every SDK case that runs in this SDK must
   now pass: `tests/contract-skip.json` is gone, a full run fails unless all of

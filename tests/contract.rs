@@ -15,6 +15,11 @@
 //! the ids that passed are all the contract's `sdk` ids, minus those whose
 //! `requires` this SDK does not have (see `not_run_reason`).
 //!
+//! The mirror's census (`tests/contract/census.rs`) runs beside the cases, as
+//! `api_census::surface_matches_the_contract`: no public method, param or error
+//! code of this SDK is missing from the contract's, and none is extra. It needs
+//! the network, `curl` and Python 3.9+ with `venv`.
+//!
 //! Locally: `POLI_CONTRACT=/path/to/contract.json cargo test --test contract`.
 //! A missing `POLI_CONTRACT` is an error.
 
@@ -35,6 +40,9 @@ use serde_json::{json, Map, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
+
+#[path = "contract/census.rs"]
+mod census;
 
 // ---------------------------------------------------------------------------
 // Contract format 4 (README of poli-page/api-contract)
@@ -1194,6 +1202,10 @@ fn trials(passed: &Arc<Mutex<Ids>>) -> (Vec<Trial>, Ids) {
         }
     }
 
+    trials.push(Trial::test(
+        "api_census::surface_matches_the_contract",
+        move || census::check(&path).map_err(Failed::from),
+    ));
     trials.push(Trial::test(
         "api_contract::has_sdk_cases_and_known_kinds",
         move || {

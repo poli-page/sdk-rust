@@ -26,7 +26,7 @@ For cross-language parity the enum exposes `is_auth_error()`, `is_rate_limit_err
 
 ## SDK-internal codes
 
-These originate inside the SDK before any HTTP call, or in response to a network-layer failure.
+These originate inside the SDK before any HTTP call, or in response to a network-layer failure. All but `aborted` and `unknown_error` are constants in `poli_page::error_codes` too.
 
 <ErrorTable errors={[
   { code: 'invalid_options', when: 'Builder validation failed: `apiKey is required` for a missing or empty `api_key`; also a malformed `base_url`.', recovery: 'Fix the builder call. Returned synchronously from `build()`.' },
@@ -36,6 +36,7 @@ These originate inside the SDK before any HTTP call, or in response to a network
   { code: 'DOWNLOAD_FAILED', when: 'The presigned-URL second-hop fetch failed: `Failed to download PDF: HTTP <status>` with the storage status, `Failed to download PDF: network error` when the storage did not answer or the body broke off (ended short of its length included), or `Failed to download PDF: timeout` without a status when the download outlasted `timeout` (the whole download for `render.pdf` and `download_pdf()`, the wait for each chunk for `render.pdf_stream`).', recovery: 'Re-mint the URL via `documents.get(id)` and retry; never retried by the SDK, whatever the status.' },
   { code: 'invalid_response', when: '`Invalid response: HTTP <status> body is not JSON`: a 2xx answer whose body is not JSON, from `render.*`, `documents.get`, `documents.thumbnails`, `documents.proof` or `documents.verify`. Keeps the real 2xx status and the request id.', recovery: 'Not retried: something between the SDK and the API (a proxy, a captive portal) answered. Check the network path and `base_url`.' },
   { code: 'io_error', when: '`Failed to write PDF: <path>: <reason>`, naming the path given: `render_to_file` was given a target that is not a regular file (`not a regular file`) or is read-only, or could not create a parent directory, or create, write or rename its temporary file. No status; the `std::io::Error` is the `source()`. The target file is left as it was. Or `Failed to read file: <path>: <reason>` (`Error::Read`): `documents.verify_file` was given a path that is missing, is not a regular file (`not a regular file`) or cannot be read; no request is sent.', recovery: 'Not retried. Fix the path or its permissions.' },
+  { code: 'unknown_error', when: 'An error answer whose JSON body has neither a `code` nor an `error` string. Keeps the real status and request id.', recovery: 'Retried when the status is a 5xx or 429; contact support if it persists.' },
   { code: 'INTERNAL_ERROR', when: 'A 2xx JSON body of an unexpected shape, or another internal invariant tripped.', recovery: 'File a bug if reproducible.' },
 ]} />
 
@@ -56,6 +57,9 @@ Returned by the Poli Page API and forwarded verbatim on `Error::BadRequest`, `Er
   { code: 'ORGANIZATION_PAYMENT_GRACE', when: 'The organization is in its payment grace period (403).', recovery: 'Update the payment method in the dashboard.' },
   { code: 'ORGANIZATION_CANCELLED', when: 'The organization was cancelled (403).', recovery: 'Reactivate the subscription in the dashboard.' },
   { code: 'ORGANIZATION_PURGED', when: 'The organization`s data was purged (403).', recovery: 'Contact support.' },
+  { code: 'ORGANIZATION_DELETION_SCHEDULED', when: 'The organization is scheduled for deletion (401).', recovery: 'Not retried. Contact support.' },
+  { code: 'ACCOUNT_DELETION_SCHEDULED', when: 'The account is scheduled for deletion (401).', recovery: 'Not retried. Contact support.' },
+  { code: 'ENVIRONMENT_NOT_FOUND', when: 'The environment does not exist (404).', recovery: 'Use a key of an existing environment.' },
   { code: 'PROJECT_NOT_FOUND', when: 'No project matches the `project` slug (404).', recovery: 'Verify the slug. A renamed or deleted `getting-started` answers this: use a fresh organization.' },
   { code: 'PROJECT_NOT_IN_ENVIRONMENT', when: 'The project exists but is not published in the key`s environment (404).', recovery: 'Publish the project to that environment.' },
   { code: 'TEMPLATE_NOT_FOUND', when: 'No template matches the `template` slug in the published project (404).', recovery: 'Verify the slug and publish the project again.' },
@@ -78,15 +82,17 @@ Returned by the Poli Page API and forwarded verbatim on `Error::BadRequest`, `Er
   { code: 'OVERAGE_CAP_EXCEEDED', when: 'The organization exceeded its overage cap (429).', recovery: 'Not retried: raise the cap in the dashboard; retrying does not help until then.' },
   { code: 'INTERNAL_ERROR', when: 'The API returned a generic 5xx. Also the code of an error answer whose body is not JSON (a gateway page) or broke off while it was read, with its real status and the message `HTTP <status>`.', recovery: 'Retried when the status is a 5xx or 429; contact support if it persists.' },
   { code: 'STORAGE_ACCESS_DENIED', when: 'The organization`s own storage bucket refuses access (502).', recovery: 'Not retried: restore the bucket role.' },
+  { code: 'STORAGE_ERROR', when: 'Document storage failed (500, `Error::Api`).', recovery: 'Automatically retried up to `max_retries` times, like any 5xx.' },
+  { code: 'TEMPLATE_HTML_MISSING', when: 'The template`s HTML is missing (500, `Error::Api`).', recovery: 'Automatically retried like any 5xx; contact support if it persists.' },
   { code: 'PROOF_SIGNING_UNAVAILABLE', when: 'The API cannot sign the proof right now (503, `Error::Api`).', recovery: 'Automatically retried up to `max_retries` times, like any 5xx.' },
   { code: 'PUBLISH_IN_PROGRESS', when: 'A publish holds the project in this environment (503, with `Retry-After`).', recovery: 'Automatically retried up to `max_retries` times, after `Retry-After` capped at 30 s.' },
   { code: 'ORGANIZATION_MIGRATING', when: 'The organization is being migrated (503).', recovery: 'Automatically retried; try again later if it persists.' },
   { code: 'RENDER_TIMEOUT', when: 'The render did not finish in time (504).', recovery: 'Automatically retried; simplify the template if it persists.' },
 ]} />
 
-`Error::code()` returns the code verbatim, and every code above is a constant in `poli_page::error_codes`. An API that adds a code passes it through unchanged.
+`Error::code()` returns the code verbatim, and every code in this table is a constant in `poli_page::error_codes`. An API that adds a code passes it through unchanged.
 
-The full list of API codes lives in [the reference](../../reference/errors/).
+[The reference](../../reference/errors/) groups the codes by source.
 
 ## Example
 
