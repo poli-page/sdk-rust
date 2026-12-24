@@ -37,10 +37,10 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
 
 // ---------------------------------------------------------------------------
-// Contract format 3 (README of poli-page/api-contract)
+// Contract format 4 (README of poli-page/api-contract)
 // ---------------------------------------------------------------------------
 
-const KNOWN_FORMAT_VERSION: u64 = 3;
+const KNOWN_FORMAT_VERSION: u64 = 4;
 
 /// This SDK's name in `policy.cancellationSdks`.
 const SDK_NAME: &str = "rust";
