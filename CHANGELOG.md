@@ -21,6 +21,10 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 
 ### Changed
 
+- CI, the integration tests and the Release workflow run the API contract
+  v0.29.0. Its only change since v0.29.0-dev.6: `documents.thumbnails` no longer
+  answers `429 OVERAGE_CAP_EXCEEDED`, so that case is gone. The SDK behaves the
+  same.
 - The reference pages of the docs site take their methods, params and codes from
   the contract's census: `render.preview` and `auth.whoami` have a page and an
   example, and the errors page lists every code of the contract. `cargo test`
