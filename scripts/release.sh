@@ -49,9 +49,10 @@ VERSION=$(awk -F'"' '/^version[[:space:]]*=/ {print $2; exit}' Cargo.toml)
 TAG="v$VERSION"
 ok "Version in Cargo.toml: $VERSION (tag would be $TAG)"
 
-[[ "$(git rev-parse --abbrev-ref HEAD)" == "main" ]] \
-    || die "Not on main branch. Switch with: git checkout main"
-ok "On main branch"
+BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+[[ "$BRANCH" == "main" || "$BRANCH" == release/* ]] \
+    || die "Not on main or a release/X.Y branch. Switch with: git checkout main"
+ok "On $BRANCH"
 
 if ! git diff-index --quiet HEAD --; then
     die "Working tree is dirty. Commit or stash changes before releasing."
