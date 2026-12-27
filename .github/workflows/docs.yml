@@ -1,7 +1,7 @@
 name: Docs
 on:
-  push:
-    branches: [main]
+  pull_request:
+    branches: [main, 'release/**']
     paths:
       - 'src/**'
       - 'examples/**'
@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
   cancel-in-progress: false
 
 jobs:
@@ -66,6 +66,8 @@ jobs:
           path: docs/dist
 
   deploy:
+    # PRs build the site to prove it compiles; only a release or a manual run deploys.
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     # id-token: write is for actions/deploy-pages (OIDC) in this job only.

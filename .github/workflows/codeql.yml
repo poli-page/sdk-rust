@@ -2,9 +2,9 @@ name: CodeQL
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'release/**']
   schedule:
     # Weekly scan against main so we still get findings on a quiet repo.
     # Off-the-hour Monday slot — staggered from sdk-node (07:23) and
