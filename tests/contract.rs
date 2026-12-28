@@ -11,9 +11,14 @@
 //! lower bounds in integer milliseconds: gaps between requests are measured on
 //! the server, a call's own duration (`minCallMs`) on the test's monotonic clock.
 //!
+//! With the `blocking` feature, each case runs a second time through
+//! `blocking::PoliPage`, as `<case id>::blocking`. Cancellation cases are async
+//! only, listed as ignored. A blocking call cannot be abandoned, so a
+//! `stopAfterRetryEvents` case runs to its end there and is compared whole.
+//!
 //! No case is allowed to fail or to be left out: a full run also fails unless
-//! the ids that passed are all the contract's `sdk` ids, minus those whose
-//! `requires` this SDK does not have (see `not_run_reason`).
+//! the ids that passed are all the contract's `sdk` ids, on each client, minus
+//! those whose `requires` the client does not have (see `not_run_reason`).
 //!
 //! The mirror's census (`tests/contract/census.rs`) runs beside the cases, as
 //! `api_census::surface_matches_the_contract`: no public method, param or error
@@ -29,12 +34,16 @@
 //! A missing `POLI_CONTRACT` is an error.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+#[cfg(feature = "blocking")]
+use std::io::Read as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use futures_util::StreamExt;
 use libtest_mimic::{Arguments, Failed, Trial};
+#[cfg(feature = "blocking")]
+use poli_page::blocking;
 use poli_page::{
     DocumentDescriptor, DocumentProofResult, Error, Orientation, PageFormat, PoliPage, RenderInput,
     RenderMetadata, Thumbnail, ThumbnailFormat, ThumbnailOptions, VerifyResult, WhoAmI,
@@ -729,98 +738,180 @@ fn str_arg(args: &[Value]) -> Result<String, String> {
     string_field(args.first().unwrap_or(&Value::Null), "call.args[0]")
 }
 
-/// Calls `call.method`. The outer error is the harness's (a case this file
-/// cannot express); the inner result is the SDK's, normalized.
-async fn invoke(client: &PoliPage, call: &SdkCall) -> Result<Result<Value, Error>, String> {
-    let args = &call.args;
-    Ok(match call.method.as_str() {
-        "render.pdf" => {
-            let input = render_input(args.first())?;
-            client.render.pdf(input).await.map(|b| bytes_value(&b))
-        }
-        "render.pdfStream" => {
-            let input = render_input(args.first())?;
-            match client.render.pdf_stream(input).await {
-                Err(e) => Err(e),
-                Ok(mut stream) => {
-                    let mut data = Vec::new();
-                    let mut failure = None;
-                    while let Some(chunk) = stream.next().await {
-                        match chunk {
-                            Ok(bytes) => data.extend_from_slice(&bytes),
-                            Err(e) => {
-                                failure = Some(e);
-                                break;
-                            }
-                        }
+/// Calls `$call.method` on either client, which share their method names:
+/// `$($wait)*` is `.await` for the async one and nothing for the blocking one,
+/// and `$pdf_stream` reads the client's stream to its end. The outer error is
+/// the harness's (a case this file cannot express); the inner result is the
+/// SDK's, normalized.
+macro_rules! call_sdk {
+    ($client:ident, $call:ident, $pdf_stream:ident, $($wait:tt)*) => {{
+        let args = &$call.args;
+        Ok(match $call.method.as_str() {
+            "render.pdf" => {
+                let input = render_input(args.first())?;
+                $client.render.pdf(input) $($wait)* .map(|b| bytes_value(&b))
+            }
+            "render.pdfStream" => {
+                let input = render_input(args.first())?;
+                $pdf_stream($client, input) $($wait)* ?
+            }
+            "render.document" => {
+                let input = render_input(args.first())?;
+                $client
+                    .render
+                    .document(input) $($wait)*
+                    .map(|d| descriptor_value(&d))
+            }
+            "documents.get" => $client
+                .documents
+                .get(&str_arg(args)?) $($wait)*
+                .map(|d| descriptor_value(&d)),
+            // N-PROOF
+            "documents.proof" => $client
+                .documents
+                .proof(&str_arg(args)?) $($wait)*
+                .map(|r| proof_value(&r)),
+            // N-VERIFY
+            "documents.verify" => $client
+                .documents
+                .verify(&str_arg(args)?) $($wait)*
+                .map(|r| verify_value(&r)),
+            // N-PREVIEW
+            "documents.preview" => $client
+                .documents
+                .preview(&str_arg(args)?) $($wait)*
+                .map(|p| json!({ "html": p.html, "pageCount": p.page_count })),
+            // N-PREVIEW
+            "render.preview" => {
+                let input = render_input(args.first())?;
+                $client
+                    .render
+                    .preview(input) $($wait)*
+                    .map(|p| json!({ "html": p.html, "pageCount": p.page_count }))
+            }
+            // N-IDENTITY
+            "auth.whoami" => $client.auth.whoami() $($wait)* .map(|me| identity_value(&me)),
+            "documents.thumbnails" => {
+                let options = thumbnail_options(args.get(1))?;
+                $client
+                    .documents
+                    .thumbnails(&str_arg(args)?, options) $($wait)*
+                    .map(|t| Value::Array(t.iter().map(thumbnail_value).collect()))
+            }
+            // N-DELETE-NULL
+            "documents.delete" => $client
+                .documents
+                .delete(&str_arg(args)?) $($wait)*
+                .map(|()| Value::Null),
+            other => return Err(format!("unknown SDK method in the contract: {other}")),
+        })
+    }};
+}
+
+async fn read_stream(
+    client: &PoliPage,
+    input: RenderInput,
+) -> Result<Result<Value, Error>, String> {
+    Ok(match client.render.pdf_stream(input).await {
+        Err(e) => Err(e),
+        Ok(mut stream) => {
+            let mut data = Vec::new();
+            let mut failure = None;
+            while let Some(chunk) = stream.next().await {
+                match chunk {
+                    Ok(bytes) => data.extend_from_slice(&bytes),
+                    Err(e) => {
+                        failure = Some(e);
+                        break;
                     }
-                    failure.map_or_else(|| Ok(bytes_value(&data)), Err)
                 }
             }
+            failure.map_or_else(|| Ok(bytes_value(&data)), Err)
         }
-        "render.document" => {
-            let input = render_input(args.first())?;
-            client
-                .render
-                .document(input)
-                .await
-                .map(|d| descriptor_value(&d))
-        }
-        "documents.get" => client
-            .documents
-            .get(&str_arg(args)?)
-            .await
-            .map(|d| descriptor_value(&d)),
-        // N-PROOF
-        "documents.proof" => client
-            .documents
-            .proof(&str_arg(args)?)
-            .await
-            .map(|r| proof_value(&r)),
-        // N-VERIFY
-        "documents.verify" => client
-            .documents
-            .verify(&str_arg(args)?)
-            .await
-            .map(|r| verify_value(&r)),
-        // N-PREVIEW
-        "documents.preview" => client
-            .documents
-            .preview(&str_arg(args)?)
-            .await
-            .map(|p| json!({ "html": p.html, "pageCount": p.page_count })),
-        // N-PREVIEW
-        "render.preview" => {
-            let input = render_input(args.first())?;
-            client
-                .render
-                .preview(input)
-                .await
-                .map(|p| json!({ "html": p.html, "pageCount": p.page_count }))
-        }
-        // N-IDENTITY
-        "auth.whoami" => client.auth.whoami().await.map(|me| identity_value(&me)),
-        "documents.thumbnails" => {
-            let options = thumbnail_options(args.get(1))?;
-            client
-                .documents
-                .thumbnails(&str_arg(args)?, options)
-                .await
-                .map(|t| Value::Array(t.iter().map(thumbnail_value).collect()))
-        }
-        // N-DELETE-NULL
-        "documents.delete" => client
-            .documents
-            .delete(&str_arg(args)?)
-            .await
-            .map(|()| Value::Null),
-        other => return Err(format!("unknown SDK method in the contract: {other}")),
     })
+}
+
+#[cfg(feature = "blocking")]
+fn read_stream_blocking(
+    client: &blocking::PoliPage,
+    input: RenderInput,
+) -> Result<Result<Value, Error>, String> {
+    Ok(match client.render.pdf_stream(input) {
+        Err(e) => Err(e),
+        Ok(mut reader) => {
+            let mut data = Vec::new();
+            match reader.read_to_end(&mut data) {
+                Ok(_) => Ok(bytes_value(&data)),
+                Err(e) => Err(e
+                    .downcast::<Error>()
+                    .map_err(|e| format!("the reader failed without an SDK error: {e}"))?),
+            }
+        }
+    })
+}
+
+async fn invoke(client: &PoliPage, call: &SdkCall) -> Result<Result<Value, Error>, String> {
+    call_sdk!(client, call, read_stream, .await)
+}
+
+#[cfg(feature = "blocking")]
+fn invoke_blocking(
+    client: &blocking::PoliPage,
+    call: &SdkCall,
+) -> Result<Result<Value, Error>, String> {
+    call_sdk!(client, call, read_stream_blocking,)
+}
+
+/// `invoke_blocking` on a thread outside the case's runtime, which keeps
+/// serving the mock: the blocking client has its own runtime, and can neither
+/// run nor be dropped inside another one.
+#[cfg(feature = "blocking")]
+async fn invoke_on_thread(
+    client: blocking::PoliPage,
+    call: SdkCall,
+) -> Result<Result<Value, Error>, String> {
+    let (done, outcome) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || done.send(invoke_blocking(&client, &call)));
+    outcome
+        .await
+        .map_err(|_| "the blocking call panicked".to_owned())?
 }
 
 // ---------------------------------------------------------------------------
 // Running and comparing one case
 // ---------------------------------------------------------------------------
+
+/// The client a case runs on.
+#[derive(Clone, Copy, PartialEq)]
+enum Client {
+    Async,
+    #[cfg(feature = "blocking")]
+    Blocking,
+}
+
+const CLIENTS: &[Client] = &[
+    Client::Async,
+    #[cfg(feature = "blocking")]
+    Client::Blocking,
+];
+
+impl Client {
+    /// The name of the case's test on this client.
+    fn trial_name(self, id: &str) -> String {
+        match self {
+            Client::Async => id.to_owned(),
+            #[cfg(feature = "blocking")]
+            Client::Blocking => format!("{id}::blocking"),
+        }
+    }
+}
+
+/// A built client of either kind.
+enum Built {
+    Async(PoliPage),
+    #[cfg(feature = "blocking")]
+    Blocking(blocking::PoliPage),
+}
 
 fn uuid_v4() -> Regex {
     Regex::new(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
@@ -919,10 +1010,10 @@ struct Prefix<'a> {
     check_result: bool,
 }
 
-/// Expectations cut at the `stopAfterRetryEvents`-th retry event, when the
-/// case sets one.
-fn expected_prefix(c: &SdkCase) -> Result<Prefix<'_>, String> {
-    let Some(stop) = c.stop_after_retry_events else {
+/// Expectations cut at the `stop_after`-th retry event, when the call is
+/// stopped there.
+fn expected_prefix(c: &SdkCase, stop_after: Option<usize>) -> Result<Prefix<'_>, String> {
+    let Some(stop) = stop_after else {
         return Ok(Prefix {
             events: &c.expect.events,
             requests: &c.expect.requests,
@@ -960,7 +1051,7 @@ fn compare(what: &str, actual: &Value, expected: &Value, failures: &mut Vec<Stri
     }
 }
 
-async fn run_case(c: &SdkCase) -> Result<(), String> {
+async fn run_case(c: &SdkCase, client: Client) -> Result<(), String> {
     if c.call.cancel_after_ms.is_some() {
         return Err("call.cancelAfterMs needs cancellation, which this SDK does not run".into());
     }
@@ -969,46 +1060,58 @@ async fn run_case(c: &SdkCase) -> Result<(), String> {
         .iter()
         .map(parse_step)
         .collect::<Result<Vec<_>, _>>()?;
-    let want = expected_prefix(c)?;
+    let stop_after = match client {
+        Client::Async => c.stop_after_retry_events,
+        // A blocking call cannot be abandoned: it runs to its end.
+        #[cfg(feature = "blocking")]
+        Client::Blocking => None,
+    };
+    let want = expected_prefix(c, stop_after)?;
     let server = MockServer::start(steps).await;
     let api_key = c.api_key.clone().unwrap_or_else(|| TEST_API_KEY.to_owned());
 
     let events: Arc<Mutex<Vec<Value>>> = Arc::default();
     let stop = Arc::new(Notify::new());
     let retries = Arc::new(AtomicUsize::new(0));
-    let built = {
-        let (on_request, on_retry) = (Arc::clone(&events), Arc::clone(&events));
-        let (stop, stop_after) = (Arc::clone(&stop), c.stop_after_retry_events);
-        PoliPage::builder()
-            .api_key(api_key.clone())
-            .base_url(server.origin.clone())
-            .max_retries(c.options.max_retries)
-            .retry_delay(Duration::from_millis(c.options.retry_delay_ms))
-            .timeout(Duration::from_millis(c.options.timeout_ms))
-            .on_request(move |e| {
-                let mut events = on_request.lock().unwrap_or_else(PoisonError::into_inner);
-                events.push(json!({ "type": "request", "attempt": e.attempt }));
-            })
-            .on_retry(move |e| {
-                let mut events = on_retry.lock().unwrap_or_else(PoisonError::into_inner);
-                events.push(json!({
-                    "type": "retry",
-                    "attempt": e.attempt,
-                    "delayMs": millis(e.delay),
-                }));
-                if Some(retries.fetch_add(1, Ordering::SeqCst) + 1) == stop_after {
-                    stop.notify_one();
-                }
-            })
-            .build()
+    // Both builders share their setter names.
+    macro_rules! build {
+        ($builder:expr, $built:path) => {{
+            let (on_request, on_retry) = (Arc::clone(&events), Arc::clone(&events));
+            let stop = Arc::clone(&stop);
+            $builder
+                .api_key(api_key.clone())
+                .base_url(server.origin.clone())
+                .max_retries(c.options.max_retries)
+                .retry_delay(Duration::from_millis(c.options.retry_delay_ms))
+                .timeout(Duration::from_millis(c.options.timeout_ms))
+                .on_request(move |e| {
+                    let mut events = on_request.lock().unwrap_or_else(PoisonError::into_inner);
+                    events.push(json!({ "type": "request", "attempt": e.attempt }));
+                })
+                .on_retry(move |e| {
+                    let mut events = on_retry.lock().unwrap_or_else(PoisonError::into_inner);
+                    events.push(json!({
+                        "type": "retry",
+                        "attempt": e.attempt,
+                        "delayMs": millis(e.delay),
+                    }));
+                    if Some(retries.fetch_add(1, Ordering::SeqCst) + 1) == stop_after {
+                        stop.notify_one();
+                    }
+                })
+                .build()
+                .map($built)
+        }};
+    }
+    let built = match client {
+        Client::Async => build!(PoliPage::builder(), Built::Async),
+        #[cfg(feature = "blocking")]
+        Client::Blocking => build!(blocking::PoliPage::builder(), Built::Blocking),
     };
     let mut call_duration = Duration::ZERO;
     let result = match built {
         Err(e) => Err(e),
-        // A stopped call is abandoned: dropping its future cancels it. The
-        // stop branch is polled first, and a retry always yields once (even
-        // with no delay), so no attempt starts after the stop.
-        Ok(client) => {
+        Ok(built) => {
             let call = SdkCall {
                 method: c.call.method.clone(),
                 args: c
@@ -1020,13 +1123,21 @@ async fn run_case(c: &SdkCase) -> Result<(), String> {
                 cancel_after_ms: None,
             };
             // The clock starts once the mock listens and the client is built, right before
-            // the call, and stops when the call has returned or failed (`invoke` reads a
-            // pdfStream to its end). `Instant` is monotonic.
+            // the call, and stops when the call has returned or failed (a pdfStream is
+            // read to its end). `Instant` is monotonic.
             let started = Instant::now();
-            let outcome = tokio::select! {
-                biased;
-                () = stop.notified() => Ok(Value::Null),
-                r = invoke(&client, &call) => r?,
+            let outcome = match built {
+                // A stopped call is abandoned: dropping its future cancels it.
+                // The stop branch is polled first, and a retry always yields
+                // once (even with no delay), so no attempt starts after the
+                // stop.
+                Built::Async(client) => tokio::select! {
+                    biased;
+                    () = stop.notified() => Ok(Value::Null),
+                    r = invoke(&client, &call) => r?,
+                },
+                #[cfg(feature = "blocking")]
+                Built::Blocking(client) => invoke_on_thread(client, call).await?,
             };
             call_duration = started.elapsed();
             outcome
@@ -1079,14 +1190,15 @@ async fn run_case(c: &SdkCase) -> Result<(), String> {
     }
 }
 
-fn run_case_blocking(c: &SdkCase) -> Result<(), String> {
+/// `run_case` on a runtime of its own, within `CASE_TIMEOUT`.
+fn run_case_to_end(c: &SdkCase, client: Client) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .build()
         .map_err(|e| format!("tokio runtime: {e}"))?;
     runtime.block_on(async {
-        tokio::time::timeout(CASE_TIMEOUT, run_case(c))
+        tokio::time::timeout(CASE_TIMEOUT, run_case(c, client))
             .await
             .unwrap_or_else(|_| Err(format!("the case did not finish in {CASE_TIMEOUT:?}")))
     })
@@ -1100,14 +1212,18 @@ fn failing(name: &str, message: String) -> Trial {
     Trial::test(name, move || Err(Failed::from(message)))
 }
 
-/// Why a case does not run in this SDK, from its `requires`; `None` when it
-/// runs.
+/// Why a case does not run on a client of this SDK, from its `requires`;
+/// `None` when it runs.
 fn not_run_reason(
     requires: &Value,
     runs_cancellation: bool,
+    client: Client,
 ) -> Result<Option<&'static str>, String> {
     match typed::<Option<String>>(requires, "requires")?.as_deref() {
         None => Ok(None),
+        Some("cancellation") if client != Client::Async => {
+            Ok(Some("async only: the blocking client cannot cancel a call"))
+        }
         Some("cancellation") if runs_cancellation => Ok(None),
         Some("cancellation") => Ok(Some(
             "needs cancellation, rust is not in policy.cancellationSdks",
@@ -1121,7 +1237,7 @@ fn not_run_reason(
     }
 }
 
-/// Case ids: those that must pass, or those that did.
+/// Case test names: those that must pass, or those that did.
 type Ids = BTreeSet<String>;
 
 /// The required ids a full run did not see pass. A filtered, listed or
@@ -1178,35 +1294,39 @@ fn trials(passed: &Arc<Mutex<Ids>>) -> (Vec<Trial>, Ids) {
             }
         }
         sdk_count += 1;
-        let not_run = not_run_reason(&raw["requires"], runs_cancellation);
-        if let Ok(Some(reason)) = not_run {
-            trials.push(
-                Trial::test(&id, || Ok(()))
-                    .with_kind(reason)
-                    .with_ignored_flag(true),
-            );
-            continue;
-        }
-        required.insert(id.clone());
         // Any placeholder anywhere in the case, answers never served
         // included, must be one the contract defines.
-        let case = not_run.and_then(|_| {
-            substitute(raw, "http://127.0.0.1:1")?;
-            serde_json::from_value::<SdkCase>(raw.clone())
-                .map_err(|e| format!("cannot read the case: {e}"))
-        });
-        match case {
-            Err(e) => trials.push(failing(&id, e)),
-            Ok(case) => {
-                let (passed, passed_id) = (Arc::clone(passed), id.clone());
-                trials.push(Trial::test(&id, move || {
-                    run_case_blocking(&case)?;
-                    passed
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .insert(passed_id);
-                    Ok(())
-                }));
+        let case = substitute(raw, "http://127.0.0.1:1")
+            .and_then(|_| {
+                serde_json::from_value::<SdkCase>(raw.clone())
+                    .map_err(|e| format!("cannot read the case: {e}"))
+            })
+            .map(Arc::new);
+        for &client in CLIENTS {
+            let name = client.trial_name(&id);
+            let not_run = not_run_reason(&raw["requires"], runs_cancellation, client);
+            if let Ok(Some(reason)) = not_run {
+                trials.push(
+                    Trial::test(name, || Ok(()))
+                        .with_kind(reason)
+                        .with_ignored_flag(true),
+                );
+                continue;
+            }
+            required.insert(name.clone());
+            match not_run.and_then(|_| case.clone()) {
+                Err(e) => trials.push(failing(&name, e)),
+                Ok(case) => {
+                    let (passed, passed_name) = (Arc::clone(passed), name.clone());
+                    trials.push(Trial::test(name, move || {
+                        run_case_to_end(&case, client)?;
+                        passed
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .insert(passed_name);
+                        Ok(())
+                    }));
+                }
             }
         }
     }
@@ -1310,23 +1430,37 @@ fn full_run_needs_every_required_id() -> Result<(), String> {
 }
 
 fn requires_decides_whether_a_case_runs() -> Result<(), String> {
-    // (requires, rust runs cancellation, runs / left out / fails)
+    // (client, requires, rust runs cancellation, runs / left out / fails)
     let table = [
-        (Value::Null, false, "runs"),
-        (json!("cancellation"), true, "runs"),
-        (json!("cancellation"), false, "left out"),
-        (json!("localProjectCheck"), false, "left out"),
-        (json!("telepathy"), false, "fails"),
-        (json!(["cancellation"]), false, "fails"),
+        (Client::Async, Value::Null, false, "runs"),
+        (Client::Async, json!("cancellation"), true, "runs"),
+        (Client::Async, json!("cancellation"), false, "left out"),
+        (Client::Async, json!("localProjectCheck"), false, "left out"),
+        (Client::Async, json!("telepathy"), false, "fails"),
+        (Client::Async, json!(["cancellation"]), false, "fails"),
+        #[cfg(feature = "blocking")]
+        (Client::Blocking, Value::Null, false, "runs"),
+        #[cfg(feature = "blocking")]
+        (Client::Blocking, json!("cancellation"), true, "left out"),
+        #[cfg(feature = "blocking")]
+        (
+            Client::Blocking,
+            json!("localProjectCheck"),
+            false,
+            "left out",
+        ),
+        #[cfg(feature = "blocking")]
+        (Client::Blocking, json!("telepathy"), false, "fails"),
     ];
-    for (requires, runs_cancellation, want) in table {
-        let got = match not_run_reason(&requires, runs_cancellation) {
+    for (client, requires, runs_cancellation, want) in table {
+        let got = match not_run_reason(&requires, runs_cancellation, client) {
             Ok(None) => "runs",
             Ok(Some(_)) => "left out",
             Err(_) => "fails",
         };
         if got != want {
-            return Err(format!("requires {requires}: {got}, not {want}"));
+            let name = client.trial_name("case");
+            return Err(format!("{name}, requires {requires}: {got}, not {want}"));
         }
     }
     Ok(())
