@@ -53,9 +53,11 @@ dep versions that have silently bumped past 1.93 and mask the regression.
 `cargo test` also runs `tests/contract.rs` against the
 [Poli Page API contract](https://github.com/poli-page/api-contract), pinned by
 commit in `api-contract.pin`: every SDK case of `contract.json` runs
-as its own test, named by the case id, against a local mock server. It fails
-without `POLI_CONTRACT`, so download the pinned `contract.json` and export its
-path first:
+as its own test, named by the case id, against a local mock server. With the
+`blocking` feature, each case also runs on `blocking::PoliPage`, as
+`<case id>::blocking`; cancellation cases run on neither client and are listed
+as ignored. The suite fails without `POLI_CONTRACT`, so download the pinned
+`contract.json` and export its path first:
 
 ```bash
 curl -fsSL -o /tmp/poli-page-contract.json \
@@ -64,10 +66,10 @@ export POLI_CONTRACT=/tmp/poli-page-contract.json
 cargo test --all-features --test contract
 ```
 
-No case is allowed to fail: a full run also fails unless every SDK case passed,
-apart from those that need what this SDK does not have (cancellation, a local
-project check). `scripts/release.sh` downloads the pinned version unless
-`POLI_CONTRACT` is set.
+No case is allowed to fail: a full run also fails unless every SDK case passed
+on each client, apart from those that need what the client does not have
+(cancellation, a local project check). `scripts/release.sh` downloads the pinned
+version unless `POLI_CONTRACT` is set.
 
 The same run checks the SDK's surface with the contract repository's census: no
 public method, param or error code missing, none extra. `surface.map` names the
