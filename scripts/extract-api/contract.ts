@@ -5,6 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { findMethodOn, findTopLevelFunction, type Item, type RustdocCrate } from './rustdoc-types.js';
 
 export interface ContractParam {
@@ -13,7 +14,9 @@ export interface ContractParam {
 }
 
 export interface Census {
-  readonly methods: ReadonlyArray<{ readonly method: string; readonly params: readonly ContractParam[] }>;
+  readonly methods: ReadonlyArray<{ readonly method: string; readonly route: string; readonly params: readonly ContractParam[] }>;
+  // The codes each route answers.
+  readonly routeErrors: ReadonlyArray<{ readonly method: string; readonly route: string; readonly code: string }>;
   // Methods with no route of their own (`documents.verifyBytes`).
   readonly localHelpers: readonly string[];
   // Per-call options which never reach the API, so no method lists them.
@@ -36,21 +39,32 @@ async function readContract(repoRoot: string): Promise<string> {
   if (path) return readFileSync(path, 'utf8');
   const sha = readFileSync(join(repoRoot, 'api-contract.pin'), 'utf8').split(/\s+/)[0];
   const url = `${MIRROR}/${sha}/contract.json`;
-  const response = await fetch(url);
+  const response = await fetchRetried(url);
   if (!response.ok) throw new Error(`extractor: ${url}: HTTP ${response.status}`);
   return response.text();
+}
+
+// A network error, a 429 or a 5xx is tried again for a minute, as in the workflows.
+async function fetchRetried(url: string, retries = 12): Promise<Response> {
+  const response = await fetch(url).catch((error: unknown) => {
+    if (retries === 0) throw error;
+  });
+  if (response && (retries === 0 || (response.status !== 429 && response.status < 500))) return response;
+  await setTimeout(5000);
+  return fetchRetried(url, retries - 1);
 }
 
 export async function loadCensus(repoRoot: string): Promise<Census> {
   const contract = JSON.parse(await readContract(repoRoot));
   const surface = JSON.parse(readFileSync(join(repoRoot, 'surface.map'), 'utf8'));
-  const { sdkMethods, localHelpers, localParams, reservedCodes, policy } = contract;
-  if (!sdkMethods?.length || !localHelpers || !localParams || !reservedCodes || !policy?.apiCodes || !policy.sdkErrors) {
+  const { sdkMethods, errors, localHelpers, localParams, reservedCodes, policy } = contract;
+  if (!sdkMethods?.length || !errors?.length || !localHelpers || !localParams || !reservedCodes || !policy?.apiCodes || !policy.sdkErrors) {
     throw new Error('extractor: contract.json lacks a part of the census');
   }
   const apiCodes: Record<string, number> = { ...policy.apiCodes, ...reservedCodes };
   return {
     methods: sdkMethods,
+    routeErrors: errors,
     localHelpers,
     localParams,
     apiCodes,

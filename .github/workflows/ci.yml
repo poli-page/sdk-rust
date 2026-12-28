@@ -51,7 +51,7 @@ jobs:
         run: |
           sha=$(sed -n '1s/^\([0-9a-f]\{40\}\) v[0-9][0-9A-Za-z.-]*$/\1/p' api-contract.pin)
           [ -n "$sha" ] || { echo "::error file=api-contract.pin::the first line must be '<40-hex commit> vX.Y.Z'"; exit 1; }
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/poli-page-contract.json" "https://raw.githubusercontent.com/poli-page/api-contract/$sha/contract.json"
+          curl -fsSL --retry 12 --retry-delay 5 --retry-max-time 90 -o "$RUNNER_TEMP/poli-page-contract.json" "https://raw.githubusercontent.com/poli-page/api-contract/$sha/contract.json"
           echo "path=$RUNNER_TEMP/poli-page-contract.json" >> "$GITHUB_OUTPUT"
       - name: API contract file present
         shell: bash
@@ -118,7 +118,7 @@ jobs:
         run: |
           sha=$(sed -n '1s/^\([0-9a-f]\{40\}\) v[0-9][0-9A-Za-z.-]*$/\1/p' api-contract.pin)
           [ -n "$sha" ] || { echo "::error file=api-contract.pin::the first line must be '<40-hex commit> vX.Y.Z'"; exit 1; }
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/poli-page-contract.json" "https://raw.githubusercontent.com/poli-page/api-contract/$sha/contract.json"
+          curl -fsSL --retry 12 --retry-delay 5 --retry-max-time 90 -o "$RUNNER_TEMP/poli-page-contract.json" "https://raw.githubusercontent.com/poli-page/api-contract/$sha/contract.json"
           echo "path=$RUNNER_TEMP/poli-page-contract.json" >> "$GITHUB_OUTPUT"
       - name: generate lcov coverage
         env:

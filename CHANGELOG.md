@@ -54,6 +54,13 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
   `UPLOAD_CHECKSUM_MISMATCH`, `UPLOAD_FILE_MISSING`) belong to project
   publishing, which this SDK does not expose.
 
+### Fixed
+
+- The docs and comments say that `sandbox` documents expire at most 7 days after
+  creation, not 30 days.
+- Reference docs: each method page lists the error codes the API contract gives its
+  route, plus those the SDK raises itself.
+
 ## [0.19.0] - 2026-12-05
 
 ### Added
