@@ -15,7 +15,17 @@ pub fn download(files: &[&str], dir: &Path) -> Result<(), String> {
         .ok_or("api-contract.pin is empty")?;
     for file in files {
         run(Command::new("curl")
-            .args(["-fsSL", "--retry", "3", "--create-dirs", "-o"])
+            .args([
+                "-fsSL",
+                "--retry",
+                "12",
+                "--retry-delay",
+                "5",
+                "--retry-max-time",
+                "90",
+                "--create-dirs",
+                "-o",
+            ])
             .arg(dir.join(file))
             .arg(format!("{RAW_MIRROR}/{sha}/{file}")))?;
     }

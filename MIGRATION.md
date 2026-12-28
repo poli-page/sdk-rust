@@ -274,7 +274,7 @@ New constants: `PROJECT_NOT_FOUND`, `PROJECT_NOT_IN_ENVIRONMENT`,
 - `documents.delete(id)` resolves on `204`, including for an already
   deleted document.
 - `sandbox` documents are watermarked, do not count toward the monthly PDF
-  quota and expire 30 days after creation.
+  quota and expire at most 7 days after creation.
 
 ## 0.9.0
 

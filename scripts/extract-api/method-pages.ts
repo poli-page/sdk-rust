@@ -15,79 +15,59 @@ import {
   type TypeNode,
 } from './rustdoc-types.js';
 
-// Error tables: what each method can return, from `src/` (client.rs,
-// render.rs, documents.rs, fs.rs) and the API spec's routes. Every code must
-// be in the census; `buildMethodPages` checks it.
+// Error tables: the codes the contract gives the method's route, then those the
+// SDK raises itself, below, from `src/` (client.rs, render.rs, documents.rs,
+// fs.rs). Every code must be in the census; `buildMethodPages` checks it.
+
+// The contract's codes no method can get: `RenderInput` sends no `environment`.
+const NEVER_ANSWERED = ['ENVIRONMENT_MISMATCH'];
 
 // Every HTTP call: `Error::Timeout` / `Error::Connection` (client.rs).
 const TRANSPORT = ['timeout', 'network_error'];
-// Every `/v1/*` route: a non-`pp_` bearer goes the session path and gets
-// MISSING_API_KEY; a purged org refuses all; a BYO org whose role cannot be
-// assumed gets STORAGE_ACCESS_DENIED; INTERNAL_ERROR is a 5xx, a non-JSON
-// error body or a JSON response of an unexpected shape.
-const ANY_V1_CALL = ['MISSING_API_KEY', 'INVALID_API_KEY', 'ORGANIZATION_PURGED', 'STORAGE_ACCESS_DENIED', 'INTERNAL_ERROR'];
-// Org-state gates on writes (any method but GET).
-const WRITE_GATES = ['ORGANIZATION_PAYMENT_GRACE', 'ORGANIZATION_CANCELLED', 'ORGANIZATION_MIGRATING'];
-// A 2xx whose body is not JSON, from a method that expects JSON (client.rs).
-const JSON_ANSWER = ['invalid_response'];
-// `POST /v1/render`. No ENVIRONMENT_MISMATCH: `RenderInput` sends no
-// `environment`. RATE_LIMIT_EXCEEDED throttles `/v1/render*` only.
-const RENDER = [
-  'VALIDATION_ERROR', 'MISSING_DATA', 'MISSING_TEMPLATE_SLUG', 'PROJECT_REQUIRED_FOR_DOCUMENT',
-  'TEMPLATE_ERROR', 'TEMPLATE_UNSAFE', 'EMPTY_DOCUMENT', 'PROJECT_NOT_FOUND', 'PROJECT_NOT_IN_ENVIRONMENT', 'TEMPLATE_NOT_FOUND',
-  'RENDER_BODY_TOO_LARGE', 'DOCUMENT_TOO_LARGE', 'UNSUPPORTED_FEATURE', 'QUOTA_EXCEEDED', 'OVERAGE_CAP_EXCEEDED',
-  'RATE_LIMIT_EXCEEDED', 'PUBLISH_IN_PROGRESS', 'RENDER_TIMEOUT',
-  ...WRITE_GATES, ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER,
-];
-// The presigned-URL fetch after the render (`Error::Download`).
-const RENDER_THEN_DOWNLOAD = [...RENDER, 'DOWNLOAD_FAILED'];
-// `GET /v1/documents/:id` and `/preview`: reads, so no write gate.
-const DOCUMENT_READ = ['DOCUMENT_NOT_FOUND', 'FORBIDDEN', 'DOCUMENT_GONE', ...ANY_V1_CALL, ...TRANSPORT];
+// And a 2xx whose body is not JSON, from a method that expects JSON (client.rs).
+const JSON_CALL = [...TRANSPORT, 'invalid_response'];
+// And the presigned-URL fetch after the render (`Error::Download`).
+const RENDER_THEN_DOWNLOAD = [...JSON_CALL, 'DOWNLOAD_FAILED'];
 
-// `POST /v1/preview`: the render's codes, without the quota's (nothing is stored)
-// and without `invalid_response` (the answer is HTML).
-const NOT_IN_PREVIEW = ['QUOTA_EXCEEDED', 'OVERAGE_CAP_EXCEEDED', ...JSON_ANSWER];
-const PREVIEW = RENDER.filter((code) => !NOT_IN_PREVIEW.includes(code));
-// `GET /v1/me`: a read with no storage behind it. The codes `whoami`'s doc
-// comment names which the census has, and those of any call.
-const WHOAMI = [
-  'API_KEY_EXPIRED', 'ACCOUNT_DELETION_SCHEDULED', 'VALIDATION_ERROR',
-  ...ANY_V1_CALL.filter((code) => code !== 'STORAGE_ACCESS_DENIED'), ...TRANSPORT, ...JSON_ANSWER,
-];
-// `POST /v1/integrity/verify`: a value that is not 64 lowercase hex characters gets VALIDATION_ERROR.
-const VERIFY = ['VALIDATION_ERROR', 'FORBIDDEN', ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER];
-
-const ERROR_CODES: Readonly<Record<string, readonly string[]>> = {
+const SDK_ERRORS: Readonly<Record<string, readonly string[]>> = {
   'render.pdf': RENDER_THEN_DOWNLOAD,
   'render.pdfStream': RENDER_THEN_DOWNLOAD,
-  'render.document': RENDER,
-  'render.preview': PREVIEW,
-  'documents.get': [...DOCUMENT_READ, ...JSON_ANSWER],
-  'documents.preview': DOCUMENT_READ,
-  'documents.thumbnails': [
-    'DOCUMENT_NOT_FOUND', 'FORBIDDEN', 'DOCUMENT_GONE', 'THUMBNAILS_NOT_AVAILABLE', 'VALIDATION_ERROR',
-    'UNSUPPORTED_FEATURE',
-    'QUOTA_EXCEEDED', 'OVERAGE_CAP_EXCEEDED', ...WRITE_GATES, ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER,
-  ],
-  // No DOCUMENT_GONE: deleting a deleted document answers 204.
-  'documents.delete': [
-    'DOCUMENT_NOT_FOUND', 'FORBIDDEN', 'ENVIRONMENT_PROTECTED', ...WRITE_GATES, ...ANY_V1_CALL, ...TRANSPORT,
-  ],
-  // `GET /v1/documents/:id/proof`. Also answers for a deleted document, so no DOCUMENT_GONE.
-  'documents.proof': [
-    'DOCUMENT_NOT_FOUND', 'FORBIDDEN', 'VALIDATION_ERROR', 'PROOF_NOT_AVAILABLE', 'PROOF_SIGNING_UNAVAILABLE',
-    ...ANY_V1_CALL, ...TRANSPORT, ...JSON_ANSWER,
-  ],
-  'documents.verify': VERIFY,
-  // The hash is computed here, then `verify`.
-  'documents.verifyBytes': VERIFY,
+  'render.document': JSON_CALL,
+  // The answer is HTML.
+  'render.preview': TRANSPORT,
+  'documents.get': JSON_CALL,
+  'documents.preview': TRANSPORT,
+  'documents.thumbnails': JSON_CALL,
+  // The answer has no body.
+  'documents.delete': TRANSPORT,
+  'documents.proof': JSON_CALL,
+  'documents.verify': JSON_CALL,
+  'documents.verifyBytes': JSON_CALL,
   // io_error: the path is missing, not a regular file, or cannot be read (`Error::Read`, no request sent).
-  'documents.verifyFile': ['io_error', ...VERIFY],
-  'auth.whoami': WHOAMI,
+  'documents.verifyFile': [...JSON_CALL, 'io_error'],
+  'auth.whoami': JSON_CALL,
   // io_error: creating a directory, or creating, writing or renaming the
   // temporary file failed (fs.rs).
   render_to_file: [...RENDER_THEN_DOWNLOAD, 'io_error'],
 };
+
+// The census method a method without a route of its own calls.
+const CALLS: Readonly<Record<string, string>> = {
+  'documents.verifyBytes': 'documents.verify',
+  'documents.verifyFile': 'documents.verify',
+  render_to_file: 'render.pdf',
+};
+
+function errorCodesOf({ key, displayName }: ReferenceMethod, census: Census): string[] {
+  const sdkErrors = SDK_ERRORS[key];
+  if (!sdkErrors) throw new Error(`extractor: ${displayName} has no SDK errors in method-pages.ts`);
+  const route = census.methods.find(({ method }) => method === (CALLS[key] ?? key))?.route;
+  const apiErrors = census.routeErrors
+    .filter((error) => `${error.method} ${error.route}` === route && !NEVER_ANSWERED.includes(error.code))
+    .map(({ code }) => code);
+  if (apiErrors.length === 0) throw new Error(`extractor: the contract lists no error for ${displayName}`);
+  return [...new Set([...apiErrors.sort(), ...sdkErrors])];
+}
 
 // Methods whose example is not `examples/<slug>.rs`.
 const SHARED_EXAMPLES: Readonly<Record<string, string>> = {
@@ -103,10 +83,7 @@ export function buildMethodPages(
 ): Array<{ slug: string; mdx: string }> {
   const defined = new Set([...Object.keys(census.apiCodes), ...census.sdkCodes]);
   return methods.map((method) => {
-    const errorCodes = ERROR_CODES[method.key];
-    if (!errorCodes) {
-      throw new Error(`extractor: ${method.displayName} has no error table in method-pages.ts`);
-    }
+    const errorCodes = errorCodesOf(method, census);
     const unknown = errorCodes.filter((code) => !defined.has(code));
     if (unknown.length > 0) {
       throw new Error(`extractor: ${method.displayName} lists codes the census does not have: ${unknown.join(', ')}`);
