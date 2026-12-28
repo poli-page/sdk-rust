@@ -12,9 +12,10 @@
 //! the server, a call's own duration (`minCallMs`) on the test's monotonic clock.
 //!
 //! With the `blocking` feature, each case runs a second time through
-//! `blocking::PoliPage`, as `<case id>::blocking`. Cancellation cases are async
-//! only, listed as ignored. A blocking call cannot be abandoned, so a
-//! `stopAfterRetryEvents` case runs to its end there and is compared whole.
+//! `blocking::PoliPage`, as `<case id>::blocking`. Cancellation cases run on
+//! neither client and are listed as ignored. A blocking call cannot be
+//! abandoned, so a `stopAfterRetryEvents` case runs to its end there and is
+//! compared whole.
 //!
 //! No case is allowed to fail or to be left out: a full run also fails unless
 //! the ids that passed are all the contract's `sdk` ids, on each client, minus
@@ -74,7 +75,9 @@ const SDK_NAME: &str = "rust";
 /// The client's key when a case sets no `apiKey`.
 const TEST_API_KEY: &str = "pp_sandbox_00000000000000000000000000000000";
 
-/// No case comes near this; it only turns a stuck case into a failure.
+/// Only turns a stuck case into a failure. A blocking `stopAfterRetryEvents`
+/// case runs to its end, so it can sit out a capped `Retry-After` (30 s);
+/// raise this if a case has two such waits.
 const CASE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The normalization ids this file applies; each must be listed in the

@@ -55,9 +55,9 @@ dep versions that have silently bumped past 1.93 and mask the regression.
 commit in `api-contract.pin`: every SDK case of `contract.json` runs
 as its own test, named by the case id, against a local mock server. With the
 `blocking` feature, each case also runs on `blocking::PoliPage`, as
-`<case id>::blocking`; cancellation cases are async only, listed as ignored. It
-fails without `POLI_CONTRACT`, so download the pinned `contract.json` and export
-its path first:
+`<case id>::blocking`; cancellation cases run on neither client and are listed
+as ignored. The suite fails without `POLI_CONTRACT`, so download the pinned
+`contract.json` and export its path first:
 
 ```bash
 curl -fsSL -o /tmp/poli-page-contract.json \
