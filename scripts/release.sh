@@ -95,7 +95,7 @@ contract_sha=$(sed -n '1s/^\([0-9a-f]\{40\}\) v[0-9][0-9A-Za-z.-]*$/\1/p' api-co
 [[ -n "$contract_sha" ]] || die "api-contract.pin: the first line must be '<40-hex commit> vX.Y.Z'"
 if [[ -z "${POLI_CONTRACT:-}" ]]; then
     POLI_CONTRACT="$(mktemp -d)/contract.json"
-    curl -fsSL "https://raw.githubusercontent.com/poli-page/api-contract/$contract_sha/contract.json" -o "$POLI_CONTRACT" \
+    curl -fsSL --retry 12 --retry-delay 5 --retry-max-time 90 "https://raw.githubusercontent.com/poli-page/api-contract/$contract_sha/contract.json" -o "$POLI_CONTRACT" \
         || die "Could not download the API contract $contract_sha; set POLI_CONTRACT to its contract.json"
     ok "API contract: the version CI pins ($contract_sha), downloaded to $POLI_CONTRACT"
 else

@@ -293,8 +293,8 @@ fn prompt_for_api_key() -> Result<String, Box<dyn std::error::Error>> {
     println!("No POLI_PAGE_API_KEY found in the environment or .env file.");
     println!();
     println!("The demo needs a sandbox API key (pp_sandbox_…). Sandbox renders are");
-    println!("watermarked, do not count toward your monthly quota and expire after");
-    println!("30 days. Create one in the Poli Page dashboard:");
+    println!("watermarked, do not count toward your monthly quota and expire within");
+    println!("7 days. Create one in the Poli Page dashboard:");
     println!("  https://app.poli.page/orgs/{{YOUR_ORG}}/keys");
     println!();
     println!("The demo renders the getting-started project that every organization");

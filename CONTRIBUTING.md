@@ -83,8 +83,9 @@ generates the pages, then the contract's `check-consumer.py docs` requires a
 page and an example per method and every code on the errors page. This needs
 `npm` (it runs the `tsx` that `docs/package-lock.json` locks) and `rustup`,
 which installs the nightly toolchain the extractor pins. On a shallow clone it
-also fetches the history and tags from `origin`. A new method needs an error
-table in `method-pages.ts`, and a new code a text in `errors-page.ts`: the
+also fetches the history and tags from `origin`. A method's error table is the
+contract's list for its route, then the SDK's own codes: a new method needs
+those in `method-pages.ts`, and a new code a text in `errors-page.ts`. The
 extractor fails without them.
 
 ## Pre-push hook
