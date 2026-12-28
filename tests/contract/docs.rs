@@ -65,12 +65,14 @@ fn lists_every_argument_of_render_to_file(root: &Path) -> Result<(), String> {
 }
 
 /// Method page, code, and whether the method can return it.
-const METHOD_CODES: [(&str, &str, bool); 4] = [
+const METHOD_CODES: [(&str, &str, bool); 6] = [
     // The answer is HTML, never decoded as JSON.
     ("render-preview", "invalid_response", false),
     ("auth-whoami", "API_KEY_EXPIRED", true),
     ("auth-whoami", "ACCOUNT_DELETION_SCHEDULED", true),
     ("auth-whoami", "VALIDATION_ERROR", true),
+    ("render-preview", "UNSUPPORTED_FEATURE", true),
+    ("documents-thumbnails", "UNSUPPORTED_FEATURE", true),
 ];
 
 fn lists_the_codes_the_method_can_return(root: &Path) -> Result<(), String> {

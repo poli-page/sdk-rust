@@ -77,6 +77,7 @@ Returned by the Poli Page API and forwarded verbatim on `Error::BadRequest`, `Er
   { code: 'EMPTY_DOCUMENT', when: 'The render produced a document with no pages (400).', recovery: 'Check the template and data.' },
   { code: 'RENDER_BODY_TOO_LARGE', when: 'The render request body exceeds the size limit (413).', recovery: 'Send less data.' },
   { code: 'DOCUMENT_TOO_LARGE', when: 'The rendered document exceeds the size limit (413).', recovery: 'Split the document.' },
+  { code: 'UNSUPPORTED_FEATURE', when: 'The document uses something the renderer does not support (422, `Error::BadRequest`); the message names it.', recovery: 'Not retried: remove the feature from the template, publish again, then render the document again.' },
   { code: 'RATE_LIMIT_EXCEEDED', when: 'Too many render requests in the rate-limit window (429).', recovery: 'Automatically retried up to `max_retries` times, after `Retry-After` capped at 30 s; a longer wait can use up the retries.' },
   { code: 'QUOTA_EXCEEDED', when: 'The organization exceeded its monthly quota (429, `Retry-After` up to the monthly reset).', recovery: 'Not retried: wait for the monthly reset or upgrade the plan.' },
   { code: 'OVERAGE_CAP_EXCEEDED', when: 'The organization exceeded its overage cap (429).', recovery: 'Not retried: raise the cap in the dashboard; retrying does not help until then.' },

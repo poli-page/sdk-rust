@@ -57,7 +57,7 @@ pub const DOCUMENT_GONE: &str = "DOCUMENT_GONE";
 /// Not retried.
 pub const PROOF_NOT_AVAILABLE: &str = "PROOF_NOT_AVAILABLE";
 
-// --- Validation (400 / 413) ---
+// --- Validation (400 / 413 / 422) ---
 /// Request body failed schema validation (including unknown fields).
 pub const VALIDATION_ERROR: &str = "VALIDATION_ERROR";
 /// `data` field was omitted from a render request.
@@ -79,6 +79,9 @@ pub const EMPTY_DOCUMENT: &str = "EMPTY_DOCUMENT";
 pub const RENDER_BODY_TOO_LARGE: &str = "RENDER_BODY_TOO_LARGE";
 /// The rendered document exceeds the size limit (413).
 pub const DOCUMENT_TOO_LARGE: &str = "DOCUMENT_TOO_LARGE";
+/// The document uses something the renderer does not support, named in the
+/// message (422). Not retried.
+pub const UNSUPPORTED_FEATURE: &str = "UNSUPPORTED_FEATURE";
 
 // --- Quotas and rate limits (429) ---
 /// Tenant exceeded its plan quota.

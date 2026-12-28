@@ -48,6 +48,7 @@ const API_TEXTS: Readonly<Record<string, string>> = {
   EMPTY_DOCUMENT: 'The render produced a document with no pages.',
   RENDER_BODY_TOO_LARGE: 'The render request body exceeds the size limit (413).',
   DOCUMENT_TOO_LARGE: 'The rendered document exceeds the size limit (413).',
+  UNSUPPORTED_FEATURE: 'The document uses something the renderer does not support, named in the message (422). Not retried.',
   RATE_LIMIT_EXCEEDED: 'Too many requests in the rate-limit window (429). Retryable.',
   QUOTA_EXCEEDED: 'The organization exceeded its monthly quota (429). Not retried.',
   OVERAGE_CAP_EXCEEDED: 'The organization exceeded its overage cap (429). Not retried.',
@@ -70,7 +71,7 @@ const SECTIONS: ReadonlyArray<{ title: string; statuses: readonly number[] }> = 
   { title: 'Authentication', statuses: [401] },
   { title: 'Access, billing and lifecycle', statuses: [403] },
   { title: 'Not found and gone', statuses: [404, 410] },
-  { title: 'Validation', statuses: [400, 413] },
+  { title: 'Validation', statuses: [400, 413, 422] },
   { title: 'Rate and quota', statuses: [429] },
   { title: 'Server', statuses: [500, 502, 503, 504] },
 ];
