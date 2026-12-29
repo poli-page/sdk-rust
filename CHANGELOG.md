@@ -23,7 +23,7 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 ### Changed
 
 - CI, the integration tests and the Release workflow run the API contract
-  v0.32.0-dev.7 (contract format 6). The SDK behaves the same. The contract
+  v0.32.0-dev.11 (contract format 6). The SDK behaves the same. The contract
   test now also checks a request's headers, a descriptor's `diagnostics` and a
   client built without options, and the census every public member of the two
   client types. `Diagnostic::kind` can be `"missing-character"`.
