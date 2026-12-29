@@ -30,7 +30,7 @@ struct Edit {
 /// What, the edit of a copy of the SDK, and what the census then says.
 type Case = (&'static str, Option<Edit>, &'static [&'static str]);
 
-const CASES: [Case; 4] = [
+const CASES: [Case; 5] = [
     ("the SDK as it is", None, &[]),
     (
         "a fake public method",
@@ -40,6 +40,15 @@ const CASES: [Case; 4] = [
             line: "impl Render { pub fn fake_method(&self) {} }",
         }),
         &["src/render.rs:Render: extra method render.fake_method"],
+    ),
+    (
+        "a fake client member",
+        Some(Edit {
+            file: "src/client.rs",
+            after: None,
+            line: "impl PoliPage { pub fn fake_member(&self, _: u8) {} }",
+        }),
+        &["src/client.rs:PoliPage: extra client member fake_member"],
     ),
     (
         "a fake code",
