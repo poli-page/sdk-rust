@@ -64,10 +64,10 @@ mod docs;
 mod mirror;
 
 // ---------------------------------------------------------------------------
-// Contract format 4 (README of poli-page/api-contract)
+// Contract format 6 (README of poli-page/api-contract)
 // ---------------------------------------------------------------------------
 
-const KNOWN_FORMAT_VERSION: u64 = 4;
+const KNOWN_FORMAT_VERSION: u64 = 6;
 
 /// This SDK's name in `policy.cancellationSdks`.
 const SDK_NAME: &str = "rust";
@@ -131,7 +131,8 @@ struct SdkErrorPolicy {
 #[serde(rename_all = "camelCase")]
 struct SdkCase {
     api_key: Option<String>,
-    options: ClientOptions,
+    /// Absent: the client is built without them, so its defaults apply.
+    options: Option<ClientOptions>,
     call: SdkCall,
     responses: Vec<Value>,
     expect: Expect,
@@ -560,6 +561,9 @@ fn descriptor_value(d: &DocumentDescriptor) -> Value {
         "deleteAfter": d.delete_after,
         "storage": d.storage,
     });
+    if let Some(diagnostics) = &d.diagnostics {
+        value["diagnostics"] = json!(diagnostics);
+    }
     if d.storage.is_empty() {
         let fields = value.as_object_mut().expect("an object");
         fields.remove("storage");
@@ -921,6 +925,31 @@ fn uuid_v4() -> Regex {
         .expect("uuid regex")
 }
 
+/// What `expect.requests[].headers` expects, as observed: each header whose
+/// value matches its regular expression shows that expression, so it compares
+/// equal. The `User-Agent` expression accepts any SDK, so it must also name
+/// this one.
+fn describe_headers(observed: &HashMap<String, String>, expected: &Map<String, Value>) -> Value {
+    let described = expected.iter().map(|(name, pattern)| {
+        let value = observed.get(&name.to_ascii_lowercase());
+        let matches = value.is_some_and(|value| {
+            let own = !name.eq_ignore_ascii_case("user-agent")
+                || value.starts_with(&format!("poli-page-sdk-{SDK_NAME}/"));
+            own && pattern
+                .as_str()
+                .and_then(|p| Regex::new(p).ok())
+                .is_some_and(|p| p.is_match(value))
+        });
+        let shown = if matches {
+            pattern.clone()
+        } else {
+            json!(value.map_or("absent", String::as_str))
+        };
+        (name.clone(), shown)
+    });
+    Value::Object(described.collect())
+}
+
 /// The recorded requests in the shape of `expect.requests`. A field that
 /// breaks the expectation keeps the observed value, so the diff shows it.
 fn describe_requests(recorded: &[Recorded], expected: &[Value], api_key: &str) -> Value {
@@ -959,6 +988,9 @@ fn describe_requests(recorded: &[Recorded], expected: &[Value], api_key: &str) -
                 ))
             });
             entry.insert("json".into(), body);
+        }
+        if let Some(headers) = want.and_then(|w| w["headers"].as_object()) {
+            entry.insert("headers".into(), describe_headers(&req.headers, headers));
         }
         if let Some(min) = want.and_then(|w| w.get("minGapMsBefore")) {
             let gap = i
@@ -1081,12 +1113,16 @@ async fn run_case(c: &SdkCase, client: Client) -> Result<(), String> {
         ($builder:expr, $built:path) => {{
             let (on_request, on_retry) = (Arc::clone(&events), Arc::clone(&events));
             let stop = Arc::clone(&stop);
-            $builder
+            let mut builder = $builder
                 .api_key(api_key.clone())
-                .base_url(server.origin.clone())
-                .max_retries(c.options.max_retries)
-                .retry_delay(Duration::from_millis(c.options.retry_delay_ms))
-                .timeout(Duration::from_millis(c.options.timeout_ms))
+                .base_url(server.origin.clone());
+            if let Some(options) = &c.options {
+                builder = builder
+                    .max_retries(options.max_retries)
+                    .retry_delay(Duration::from_millis(options.retry_delay_ms))
+                    .timeout(Duration::from_millis(options.timeout_ms));
+            }
+            builder
                 .on_request(move |e| {
                     let mut events = on_request.lock().unwrap_or_else(PoisonError::into_inner);
                     events.push(json!({ "type": "request", "attempt": e.attempt }));
@@ -1373,6 +1409,10 @@ fn trials(passed: &Arc<Mutex<Ids>>) -> (Vec<Trial>, Ids) {
         "api_contract::requires_decides_whether_a_case_runs",
         || requires_decides_whether_a_case_runs().map_err(Failed::from),
     ));
+    trials.push(Trial::test(
+        "api_contract::headers_must_match_and_name_this_sdk",
+        || headers_must_match_and_name_this_sdk().map_err(Failed::from),
+    ));
     let allowed = contract.policy.normalizations;
     trials.push(Trial::test(
         "api_contract::normalizations_are_allowed",
@@ -1464,6 +1504,31 @@ fn requires_decides_whether_a_case_runs() -> Result<(), String> {
         if got != want {
             let name = client.trial_name("case");
             return Err(format!("{name}, requires {requires}: {got}, not {want}"));
+        }
+    }
+    Ok(())
+}
+
+/// The suite's one case with `headers` passes, so `describe_headers` never
+/// reports anything there.
+fn headers_must_match_and_name_this_sdk() -> Result<(), String> {
+    let pattern = "^poli-page-sdk-(node|rust)/[0-9.]+$";
+    // (the header sent, what is shown)
+    let table = [
+        (Some("poli-page-sdk-rust/1.2.3"), pattern),
+        (Some("poli-page-sdk-node/1.2.3"), "poli-page-sdk-node/1.2.3"),
+        (Some("poli-page-sdk-rust/next"), "poli-page-sdk-rust/next"),
+        (None, "absent"),
+    ];
+    let expected = Map::from_iter([("User-Agent".to_owned(), json!(pattern))]);
+    for (sent, want) in table {
+        let observed = sent
+            .map(|v| ("user-agent".to_owned(), v.to_owned()))
+            .into_iter()
+            .collect();
+        let got = describe_headers(&observed, &expected);
+        if got != json!({ "User-Agent": want }) {
+            return Err(format!("{sent:?}: {got}, not {want}"));
         }
     }
     Ok(())

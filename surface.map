@@ -13,6 +13,11 @@
 		"documents": ["src/documents.rs:Documents", "src/blocking/mod.rs:Documents"],
 		"auth": ["src/auth.rs:Auth", "src/blocking/mod.rs:Auth"]
 	},
+	"client": ["src/client.rs:PoliPage", "src/blocking/mod.rs:PoliPage"],
+	"clientMembers": {
+		"new": "builds a client from an API key",
+		"builder": "configures a client before building it"
+	},
 	"codes": ["src/error_codes.rs"],
 	"params": { "ThumbnailOptions": "thumbnails" },
 	"localParams": ["timeout", "idempotencyKey"]
