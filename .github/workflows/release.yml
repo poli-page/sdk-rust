@@ -117,9 +117,53 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - run: cargo publish --dry-run --locked
 
+  # The docs site as docs.yml builds it once this workflow succeeds: a tag whose docs do not
+  # build would ship without them, and the site would keep the previous release's.
+  docs:
+    runs-on: ubuntu-latest
+    # Not this workflow's -D warnings: docs.yml builds without them.
+    env:
+      RUSTFLAGS: ''
+      RUSTDOCFLAGS: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Pinned nightly to match scripts/extract-api/main.ts:NIGHTLY_TOOLCHAIN.
+      # Bump both together if rustdoc JSON format_version drifts.
+      - name: Install nightly Rust for rustdoc JSON
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # 1.91 pin
+        with:
+          toolchain: nightly-2026-05-15
+
+      - name: Cache cargo registry + target
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-rustdoc-${{ hashFiles('Cargo.lock') }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Install docs deps
+        working-directory: docs
+        run: npm install --no-audit --no-fund
+
+      - name: Build docs site (cargo +nightly rustdoc → MDX, then astro build)
+        working-directory: docs
+        run: npm run build
+
+      - name: Verify index exists
+        run: test -s docs/dist/index.html
+
   publish:
     name: publish
-    needs: verify
+    needs: [verify, docs]
     runs-on: ubuntu-latest
     # Manual-approval gate: configure `crates-io-publish` in repo Settings →
     # Environments with required reviewers. The job blocks here until approved.
