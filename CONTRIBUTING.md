@@ -149,8 +149,8 @@ behind us.
 3. If the release is breaking (a MAJOR, or a MINOR while on `0.x`), add a section to `MIGRATION.md`.
    A MINOR removes no public symbol, on `0.x` too: that waits for a new major
    ([RELEASING.md](RELEASING.md#versions)).
-4. Commit on `main`: `chore(release): vX.Y.Z`, push, and wait for `CI` to
-   go green (`gh run watch`).
+4. Open a pull request titled `chore(release): vX.Y.Z`, merge it once `CI` is
+   green, then pull `main`.
 5. Tag the same version and push the tag:
    ```bash
    git tag vX.Y.Z
@@ -168,8 +168,8 @@ behind us.
    approval it publishes via OIDC and creates the Release.
 7. Confirm `https://docs.rs/poli-page/<version>` built (~5 minutes after
    publish).
-8. Set the next version on `main`: change `version` in `Cargo.toml` (the next
-   patch), run `cargo update --workspace` for `Cargo.lock`, and commit.
+8. Set the next version through a pull request: change `version` in `Cargo.toml` (the next
+   patch) and run `cargo update --workspace` for `Cargo.lock`.
 
 No crates.io token is needed for normal releases. Trusted Publishing is
 configured on the crate (repo `poli-page/sdk-rust`, workflow `release.yml`,
@@ -190,12 +190,12 @@ To cut a prerelease:
 
 1. Set `version` in `Cargo.toml` to e.g. `2.0.0-rc.1`.
 2. Move CHANGELOG entries under `[2.0.0-rc.1] - YYYY-MM-DD`.
-3. Commit, push, then `git tag v2.0.0-rc.1 && git push origin v2.0.0-rc.1`.
+3. Merge that through a pull request, pull `main`, then `git tag v2.0.0-rc.1 && git push origin v2.0.0-rc.1`.
    The workflow detects the `-rc.1` suffix and marks the GitHub Release as a
    prerelease; crates.io publishes it as a prerelease automatically.
 
 To promote to stable: bump version to the form without the suffix
-(`2.0.0`), move CHANGELOG entries to the stable heading, commit, and push
+(`2.0.0`), move CHANGELOG entries to the stable heading, merge that through a pull request, and push
 tag `v2.0.0`.
 
 Stable and prerelease tags must never point at the same commit. Once a
