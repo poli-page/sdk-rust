@@ -10,6 +10,7 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 
 ### Added
 
+- `ThumbnailOptions::short_side`, a field and a builder method: the short side of each page in pixels, whatever its orientation. `width` is its deprecated name; the API refuses both together. A `ThumbnailOptions` literal that names every field needs the new one, or `..Default::default()`.
 - `error_codes::UNSUPPORTED_FEATURE` (422, `Error::BadRequest`, not retried): the document uses something the renderer does not support, named in the message. `render.*` and `documents.thumbnails` can answer it.
 - `DocumentDescriptor::diagnostics` (`Option<Vec<Diagnostic>>`): what a render did without failing (a clipped element, a missing asset, a dropped font). An empty list when the API reported nothing; `None` when it sent no such field (`documents.get`, an older API). New type `Diagnostic`, `#[non_exhaustive]`, with `kind`, `message`, `element_id` (sent for `clipped`) and `path` (sent for `missing-asset` and `dropped-font`); `kind` is a plain string, so a kind the API adds comes back unchanged. It serializes back in camelCase, without the absent options.
 - A commit of `main` installs under the next release's version, now `0.32.0`: `poli-page = { git = "https://github.com/poli-page/sdk-rust.git", rev = "<commit>", version = "0.32" }`.
@@ -23,7 +24,7 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 ### Changed
 
 - CI, the integration tests and the Release workflow run the API contract
-  v0.32.0-dev.11 (contract format 6). The SDK behaves the same. The contract
+  v0.32.0 (contract format 6). The SDK behaves the same. The contract
   test now also checks a request's headers, a descriptor's `diagnostics` and a
   client built without options, and the census every public member of the two
   client types. `Diagnostic::kind` can be `"missing-character"`.

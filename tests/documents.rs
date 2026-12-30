@@ -310,7 +310,7 @@ async fn thumbnails_posts_with_options_wrapped_in_thumbnails_key() {
             "doc_abc123",
             Some(ThumbnailOptions {
                 format: Some(ThumbnailFormat::Png),
-                ..ThumbnailOptions::new().width(840)
+                ..ThumbnailOptions::new().short_side(840)
             }),
         )
         .await
@@ -319,7 +319,7 @@ async fn thumbnails_posts_with_options_wrapped_in_thumbnails_key() {
     let body: serde_json::Value = req.body_json().expect("json body");
     assert_eq!(
         body,
-        json!({ "thumbnails": { "width": 840, "format": "png" } })
+        json!({ "thumbnails": { "shortSide": 840, "format": "png" } })
     );
 }
 
@@ -338,10 +338,11 @@ async fn thumbnails_forwards_all_options_inside_the_wrap() {
         .thumbnails(
             "doc_abc123",
             Some(ThumbnailOptions {
-                width: Some(320),
+                short_side: Some(320),
                 format: Some(ThumbnailFormat::Jpeg),
                 quality: Some(85),
                 pages: Some(vec![1, 2, 3]),
+                ..ThumbnailOptions::new()
             }),
         )
         .await
@@ -350,7 +351,7 @@ async fn thumbnails_forwards_all_options_inside_the_wrap() {
     let body: serde_json::Value = req.body_json().expect("json body");
     assert_eq!(
         body["thumbnails"],
-        json!({ "width": 320, "format": "jpeg", "quality": 85, "pages": [1, 2, 3] }),
+        json!({ "shortSide": 320, "format": "jpeg", "quality": 85, "pages": [1, 2, 3] }),
     );
 }
 
@@ -472,7 +473,7 @@ async fn thumbnails_accepts_webp_and_forwards_out_of_range_values_unchecked() {
             Some(ThumbnailOptions {
                 format: Some(ThumbnailFormat::Webp),
                 quality: Some(250),
-                ..ThumbnailOptions::new().width(10)
+                ..ThumbnailOptions::new().short_side(10)
             }),
         )
         .await
@@ -481,7 +482,7 @@ async fn thumbnails_accepts_webp_and_forwards_out_of_range_values_unchecked() {
     let body: serde_json::Value = req.body_json().expect("json body");
     assert_eq!(
         body,
-        json!({ "thumbnails": { "width": 10, "format": "webp", "quality": 250 } }),
+        json!({ "thumbnails": { "shortSide": 10, "format": "webp", "quality": 250 } }),
     );
 }
 

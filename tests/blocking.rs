@@ -239,7 +239,7 @@ fn blocking_documents_round_trip_get_thumbnails_preview_delete() {
     assert_eq!(thumbs.len(), 1);
     let thumbs = client
         .documents
-        .thumbnails("doc_blk", Some(ThumbnailOptions::new().width(320)))
+        .thumbnails("doc_blk", Some(ThumbnailOptions::new().short_side(320)))
         .expect("thumbnails with options");
     assert_eq!(thumbs.len(), 1);
 

@@ -24,7 +24,13 @@ open_string_enum! {
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThumbnailOptions {
-    /// Thumbnail width in pixels (50-2000). API default: 400.
+    /// Short side of each page in pixels, whatever its orientation (50-2000).
+    /// API default: 400.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub short_side: Option<u32>,
+
+    /// Former name of `short_side`. The API refuses both together.
+    #[deprecated(since = "0.32.0", note = "use `short_side`")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<u32>,
 
@@ -47,15 +53,24 @@ impl ThumbnailOptions {
     ///
     /// ```
     /// use poli_page::ThumbnailOptions;
-    /// let opts = ThumbnailOptions::new().width(840);
-    /// assert_eq!(opts.width, Some(840));
+    /// let opts = ThumbnailOptions::new().short_side(840);
+    /// assert_eq!(opts.short_side, Some(840));
     /// ```
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Set the thumbnail width in pixels.
+    /// Set the short side of each page in pixels, whatever its orientation.
+    #[must_use]
+    pub fn short_side(mut self, short_side: u32) -> Self {
+        self.short_side = Some(short_side);
+        self
+    }
+
+    /// Former name of [`ThumbnailOptions::short_side`].
+    #[deprecated(since = "0.32.0", note = "use `short_side`")]
+    #[allow(deprecated)]
     #[must_use]
     pub fn width(mut self, width: u32) -> Self {
         self.width = Some(width);
@@ -91,7 +106,14 @@ mod tests {
     }
 
     #[test]
-    fn width_builder_sets_only_width() {
+    fn short_side_builder_sets_only_short_side() {
+        let wire = serde_json::to_value(ThumbnailOptions::new().short_side(840)).unwrap();
+        assert_eq!(wire, json!({ "shortSide": 840 }));
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn deprecated_width_is_still_sent() {
         let wire = serde_json::to_value(ThumbnailOptions::new().width(840)).unwrap();
         assert_eq!(wire, json!({ "width": 840 }));
     }
@@ -99,13 +121,14 @@ mod tests {
     #[test]
     fn options_serializes_all_fields_when_set() {
         let opts = ThumbnailOptions {
-            width: Some(320),
+            short_side: Some(320),
             format: Some(ThumbnailFormat::Jpeg),
             quality: Some(85),
             pages: Some(vec![1, 2, 3]),
+            ..ThumbnailOptions::new()
         };
         let wire = serde_json::to_value(&opts).unwrap();
-        assert_eq!(wire["width"], 320);
+        assert_eq!(wire["shortSide"], 320);
         assert_eq!(wire["format"], "jpeg");
         assert_eq!(wire["quality"], 85);
         assert_eq!(wire["pages"], json!([1, 2, 3]));

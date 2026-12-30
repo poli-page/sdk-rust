@@ -21,10 +21,13 @@ pub async fn store_and_reuse(client: &PoliPage) -> Result<(), poli_page::Error> 
     let fresh = client.documents.get(&doc.document_id).await?;
     let pdf = fresh.download_pdf().await?;
 
-    // 3. Generate thumbnails (`None` uses the API defaults: width 400, JPEG)
+    // 3. Generate thumbnails (`None` uses the API defaults: short side 400, JPEG)
     let thumbs = client
         .documents
-        .thumbnails(&doc.document_id, Some(ThumbnailOptions::new().width(320)))
+        .thumbnails(
+            &doc.document_id,
+            Some(ThumbnailOptions::new().short_side(320)),
+        )
         .await?;
 
     // 4. When done, soft-delete (deleting it again also succeeds)
