@@ -8,6 +8,10 @@ import migration from '@examples/docs/migration.rs?raw';
 
 This page tracks breaking changes between versions of the `poli-page` crate. Before `1.0.0`, a breaking change bumps the minor version, and releases after `0.19.0` remove no public symbol. For the full per-release diff, see the [changelog](../changelog/), and for every before/after table, [`MIGRATION.md` in the repo](https://github.com/poli-page/sdk-rust/blob/main/MIGRATION.md).
 
+## From 0.19.0 to 0.32.0
+
+- **Thumbnails**: `ThumbnailOptions` gains `short_side`, and `width` is its deprecated name. A literal that names every field needs `..Default::default()`.
+
 ## From 0.11.0 to 0.13.0
 
 The crate shares its major.minor with the Poli Page API, so there is no 0.12. It follows the API contract v0.13.0.
