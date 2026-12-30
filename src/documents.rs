@@ -130,7 +130,7 @@ impl Documents {
     /// Generate page thumbnails for a stored document. Spec §6.3.
     /// POSTs `/v1/documents/:id/thumbnails` with the options wrapped under a
     /// `thumbnails` key (a deployed-API quirk), or `{}` when no option is set
-    /// so every API default applies (width 400, JPEG). Options are not
+    /// so every API default applies (short side 400, JPEG). Options are not
     /// range-checked here: the API answers `400 VALIDATION_ERROR`. Unwraps
     /// the server's `{ thumbnails: [...] }` envelope and returns the array.
     ///
@@ -140,12 +140,12 @@ impl Documents {
     /// use poli_page::{PoliPage, ThumbnailFormat, ThumbnailOptions};
     /// # async fn run() -> Result<(), Box<dyn std::error::Error>> {
     /// let client = PoliPage::new("pp_sandbox_...")?;
-    /// // API defaults: 400 px wide JPEG.
+    /// // API defaults: JPEG, 400 px on the short side.
     /// let thumbs = client.documents.thumbnails("doc_abc123", None).await?;
     /// // Or pick the options you need.
     /// let thumbs = client.documents.thumbnails(
     ///     "doc_abc123",
-    ///     Some(ThumbnailOptions { format: Some(ThumbnailFormat::Webp), ..ThumbnailOptions::new().width(320) }),
+    ///     Some(ThumbnailOptions { format: Some(ThumbnailFormat::Webp), ..ThumbnailOptions::new().short_side(320) }),
     /// ).await?;
     /// for t in &thumbs {
     ///     println!("page {} — {}×{}", t.page, t.width, t.height);

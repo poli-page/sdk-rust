@@ -5,6 +5,20 @@ and the upgrade path for downstream code. Before `1.0.0`, a breaking
 change bumps the minor version (`0.(x+1).0`), per Cargo's 0.x semver rules.
 Releases after `0.19.0` remove no public symbol before `1.0.0`.
 
+## From 0.19.0 to 0.32.0
+
+`ThumbnailOptions` gains the field `short_side`, and `width` is its deprecated
+name. A literal that names every field no longer compiles: use `short_side` and
+end it with `..Default::default()`.
+
+```rust,ignore
+// 0.19.0
+ThumbnailOptions { width: Some(320), format: None, quality: None, pages: None }
+
+// 0.32.0
+ThumbnailOptions { short_side: Some(320), ..Default::default() }
+```
+
 ## From 0.11.0 to 0.13.0
 
 The crate now shares its major.minor with the Poli Page API, so there is no

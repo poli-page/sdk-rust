@@ -135,7 +135,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             &descriptor.document_id,
             Some(ThumbnailOptions {
                 format: Some(ThumbnailFormat::Png),
-                ..ThumbnailOptions::new().width(320)
+                ..ThumbnailOptions::new().short_side(320)
             }),
         )
         .await

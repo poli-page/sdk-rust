@@ -730,7 +730,13 @@ fn thumbnail_options(value: Option<&Value>) -> Result<Option<ThumbnailOptions>, 
     let mut options = ThumbnailOptions::new();
     for (key, v) in obj {
         match key.as_str() {
-            "width" => options.width = Some(typed(v, "width")?),
+            "shortSide" => options.short_side = Some(typed(v, "shortSide")?),
+            "width" => {
+                #[allow(deprecated)]
+                {
+                    options.width = Some(typed(v, "width")?);
+                }
+            }
             "format" => options.format = Some(typed::<ThumbnailFormat>(v, "format")?),
             "quality" => options.quality = Some(typed(v, "quality")?),
             "pages" => options.pages = Some(typed(v, "pages")?),

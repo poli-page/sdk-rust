@@ -1,6 +1,6 @@
 //! Demonstrates: client.documents.thumbnails(id, options) — page thumbnails.
 //!
-//! Pass `None` for the API defaults (400 px wide JPEG).
+//! Pass `None` for the API defaults (JPEG, 400 px on the short side).
 use poli_page::{PoliPage, ThumbnailFormat, ThumbnailOptions};
 
 #[tokio::main]
@@ -13,7 +13,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "doc_INV-001",
             Some(ThumbnailOptions {
                 format: Some(ThumbnailFormat::Png),
-                ..ThumbnailOptions::new().width(320)
+                ..ThumbnailOptions::new().short_side(320)
             }),
         )
         .await?;
