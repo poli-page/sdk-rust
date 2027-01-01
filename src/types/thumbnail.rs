@@ -30,7 +30,7 @@ pub struct ThumbnailOptions {
     pub short_side: Option<u32>,
 
     /// Former name of `short_side`. The API refuses both together.
-    #[deprecated(since = "0.32.0", note = "use `short_side`")]
+    #[deprecated(since = "0.33.0", note = "use `short_side`")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<u32>,
 
@@ -69,7 +69,7 @@ impl ThumbnailOptions {
     }
 
     /// Former name of [`ThumbnailOptions::short_side`].
-    #[deprecated(since = "0.32.0", note = "use `short_side`")]
+    #[deprecated(since = "0.33.0", note = "use `short_side`")]
     #[allow(deprecated)]
     #[must_use]
     pub fn width(mut self, width: u32) -> Self {

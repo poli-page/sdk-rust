@@ -153,9 +153,9 @@ impl DocumentDescriptor {
 #[non_exhaustive]
 #[serde(rename_all = "camelCase")]
 pub struct Diagnostic {
-    /// What happened: `"clipped"`, `"missing-asset"`, `"dropped-font"` or
-    /// `"missing-character"`. An open set: any value the API returns is passed
-    /// through unchanged.
+    /// What happened: `"clipped"`, `"missing-asset"`, `"dropped-font"`,
+    /// `"missing-character"`, `"ignored-attribute"` or `"ignored-style"`. An
+    /// open set: any value the API returns is passed through unchanged.
     pub kind: String,
     /// Human-readable description.
     pub message: String,
