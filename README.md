@@ -39,7 +39,7 @@ pin it exactly: `cargo add poli-page@X.Y.Z-rc.1`.
 
 To use work that is not released yet, depend on a commit of `main`, which
 carries the next release's version:
-`poli-page = { git = "https://github.com/poli-page/sdk-rust.git", rev = "<commit>", version = "0.32" }`.
+`poli-page = { git = "https://github.com/poli-page/sdk-rust.git", rev = "<commit>", version = "0.33" }`.
 
 Requires Rust 1.93 or later. See [MSRV policy](#msrv) below.
 
