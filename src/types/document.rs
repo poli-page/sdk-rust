@@ -79,10 +79,9 @@ pub struct DocumentDescriptor {
     /// such field.
     #[serde(default)]
     pub storage: String,
-    /// What the render did without failing: a clipped element, a missing
-    /// asset, a dropped font, a missing character. An empty list when the API
-    /// reported nothing; `None` when it sent no such field (`documents.get`, or
-    /// an older API).
+    /// What the render did without failing; [`Diagnostic::kind`] lists the
+    /// cases. An empty list when the API reported nothing; `None` when it sent
+    /// no such field (`documents.get`, or an older API).
     #[serde(default)]
     pub diagnostics: Option<Vec<Diagnostic>>,
 
