@@ -24,9 +24,10 @@ Breaking changes and their upgrade path are summarized in [MIGRATION.md](MIGRATI
 ### Changed
 
 - CI, the integration tests and the Release workflow run the API contract
-  v0.33.0-dev.2. Its only change since v0.32.0: a diagnostic's kind can also
-  be `"ignored-attribute"` or `"ignored-style"`. `Diagnostic::kind` is a plain
-  string, so the SDK behaves the same.
+  v0.33.0-dev.3. Since v0.32.0, a diagnostic's kind can also be
+  `"ignored-attribute"` or `"ignored-style"`, and `Diagnostic::kind` is a plain
+  string. The rest is for the integration libraries' demo apps, so the SDK
+  behaves the same.
 - CI, the integration tests and the Release workflow run the API contract
   v0.32.0 (contract format 6). The SDK behaves the same. The contract
   test now also checks a request's headers, a descriptor's `diagnostics` and a
